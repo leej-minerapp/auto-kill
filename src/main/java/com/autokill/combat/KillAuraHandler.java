@@ -99,6 +99,7 @@ public class KillAuraHandler {
             if (!deferred) {
                 mc.gameMode.attack(player, target);
                 player.swing(InteractionHand.MAIN_HAND);
+                criticals.restoreSprintAfterCrit(mc);
             }
         }
 

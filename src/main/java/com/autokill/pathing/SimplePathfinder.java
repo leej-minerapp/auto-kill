@@ -156,8 +156,15 @@ public class SimplePathfinder {
         mc.options.keyDown.setDown(backward);
         mc.options.keyLeft.setDown(left);
         mc.options.keyRight.setDown(right);
-        // Only sprint when moving mostly forward (Minecraft only allows sprinting with W)
-        mc.options.keySprint.setDown(sprint && forward && absRel < 40.0f && !player.isShiftKeyDown());
+
+        // Always sprint at full speed while Auto Kill is moving (works with free camera too!)
+        boolean moving = forward || backward || left || right;
+        boolean canSprint = sprint && moving && !player.isShiftKeyDown() && !player.isUsingItem()
+                && !player.isInWater() && player.getFoodData().getFoodLevel() > 6;
+        mc.options.keySprint.setDown(canSprint);
+        if (canSprint && !player.horizontalCollision) {
+            player.setSprinting(true);
+        }
 
         // Only jump when actually needed for terrain (water, step-up ledge, or horizontal obstacle)
         boolean shouldJump = false;

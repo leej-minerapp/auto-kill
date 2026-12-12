@@ -220,9 +220,12 @@ public class CriticalsHandler {
         pendingSwingPacket = null;
     }
 
+    private boolean stoppedSprintForHit = false;
+
     /**
      * Minecraft cancels critical hits if player.isSprinting() is true on the server.
-     * Sending STOP_SPRINTING right before the position packets guarantees packet crits without jumping.
+     * Sending STOP_SPRINTING right before the position packets guarantees packet crits without jumping,
+     * and restoreSprintAfterCrit() resumes sprinting immediately after the hit so movement never slows down.
      */
     private void stopSprintForCrit(Minecraft mc, LocalPlayer player) {
         if (player.isSprinting() && mc.getConnection() != null) {
@@ -231,7 +234,23 @@ public class CriticalsHandler {
                 mc.getConnection().send(new ServerboundPlayerCommandPacket(
                         player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING
                 ));
-                player.setSprinting(false);
+                stoppedSprintForHit = true;
+            } finally {
+                bypassIntercept = false;
+            }
+        }
+    }
+
+    public void restoreSprintAfterCrit(Minecraft mc) {
+        if (!stoppedSprintForHit) return;
+        stoppedSprintForHit = false;
+        LocalPlayer player = mc.player;
+        if (player != null && player.isSprinting() && mc.getConnection() != null) {
+            bypassIntercept = true;
+            try {
+                mc.getConnection().send(new ServerboundPlayerCommandPacket(
+                        player, ServerboundPlayerCommandPacket.Action.START_SPRINTING
+                ));
             } finally {
                 bypassIntercept = false;
             }
