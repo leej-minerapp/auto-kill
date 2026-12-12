@@ -12,9 +12,14 @@ import java.util.function.Predicate;
  * Coordinates entity pathfinding between Baritone (when available/selected) and the built-in 3D A* pathfinder.
  */
 public class PathingController {
-    private final SimplePathfinder simplePathfinder = new SimplePathfinder();
+    private final SmoothRotator smoothRotator = new SmoothRotator();
+    private final SimplePathfinder simplePathfinder = new SimplePathfinder(smoothRotator);
     private boolean baritoneActive = false;
     private Entity currentFollowTarget = null;
+
+    public SmoothRotator getSmoothRotator() {
+        return smoothRotator;
+    }
 
     public boolean isUsingBaritone() {
         AutoKillConfig cfg = AutoKillConfig.get();

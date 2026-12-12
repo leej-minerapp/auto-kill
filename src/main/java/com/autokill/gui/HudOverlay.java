@@ -17,10 +17,14 @@ import java.util.List;
  */
 public class HudOverlay {
     public static void render(GuiGraphics g, DeltaTracker deltaTracker) {
+        Minecraft mc = Minecraft.getInstance();
+
+        // Update high-FPS smooth camera rotation every rendered frame (60-240+ FPS)
+        AutoKillMod.getPathingController().getSmoothRotator().onRenderFrame(mc);
+
         AutoKillConfig cfg = AutoKillConfig.get();
         if (!cfg.showHud || !cfg.enabled) return;
 
-        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
 
         List<String> lines = new ArrayList<>();

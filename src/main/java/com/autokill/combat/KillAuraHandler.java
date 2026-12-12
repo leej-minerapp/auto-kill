@@ -1,5 +1,6 @@
 package com.autokill.combat;
 
+import com.autokill.AutoKillMod;
 import com.autokill.config.AutoKillConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -112,8 +113,7 @@ public class KillAuraHandler {
                     rot[0], rot[1], player.onGround(), player.horizontalCollision
             ));
         } else {
-            player.setYRot(rot[0]);
-            player.setXRot(rot[1]);
+            AutoKillMod.getPathingController().getSmoothRotator().setTarget(rot[0], rot[1], true, 14.0f);
         }
     }
 

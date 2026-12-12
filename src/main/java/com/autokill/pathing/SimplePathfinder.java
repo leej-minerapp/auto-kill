@@ -15,113 +15,260 @@ import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 /**
- * Standalone lightweight 3D A* pathfinder and movement controller.
- * Used when Baritone is not installed or when the user chooses "Built-in A*".
+ * Upgraded standalone 3D A* pathfinder & smooth movement controller.
+ * Features:
+ * - Line-of-sight string-pulling / lookahead (eliminates grid zigzagging)
+ * - High-FPS exponential SmoothRotator integration (silky smooth head movement)
+ * - Predictive ledge jumping (jumps cleanly before bumping into 1-block steps)
+ * - Stuck detection & recovery
+ * Works 100% standalone without Baritone or Meteor Client.
  */
 public class SimplePathfinder {
-    private static final int MAX_NODES = 1200;
-    private static final int REPATH_INTERVAL_TICKS = 10;
+    private static final int MAX_NODES = 2400;
+    private static final int REPATH_INTERVAL_TICKS = 15;
+
+    private final SmoothRotator rotator;
 
     private List<BlockPos> currentPath = Collections.emptyList();
     private int pathIndex = 0;
     private int repathTimer = 0;
+    private BlockPos lastGoalPos = null;
     private boolean controllingKeys = false;
+
+    // Stuck detection
+    private Vec3 lastPlayerPos = null;
+    private int stuckTicks = 0;
+    private int unstuckStrafeTicks = 0;
+    private boolean unstuckStrafeLeft = true;
 
     private static final int[][] CARDINAL_AND_DIAG = {
             {1, 0}, {-1, 0}, {0, 1}, {0, -1},
             {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
     };
 
+    public SimplePathfinder(SmoothRotator rotator) {
+        this.rotator = rotator;
+    }
+
     public void tick(Minecraft mc, Entity target, boolean paused) {
         LocalPlayer player = mc.player;
         Level level = mc.level;
-        if (player == null || level == null || target == null || paused) {
-            releaseControls(mc);
+        if (player == null || level == null || target == null) {
+            releaseControls(mc, true);
             return;
         }
 
         AutoKillConfig cfg = AutoKillConfig.get();
         double dist = player.distanceTo(target);
-        if (dist <= cfg.stopDistance) {
-            releaseControls(mc);
+
+        if (paused || dist <= cfg.stopDistance) {
+            releaseControls(mc, false);
+            // When within stop distance and not paused by combat, gently keep facing the target smoothly
+            if (dist <= cfg.stopDistance && !paused) {
+                float[] aim = computeAimToEntity(player, target);
+                rotator.setTarget(aim[0], aim[1], true, 12.0f);
+            } else if (!paused) {
+                rotator.clear();
+            }
             return;
         }
 
-        repathTimer--;
-        if (repathTimer <= 0 || currentPath.isEmpty() || pathIndex >= currentPath.size()) {
-            repathTimer = REPATH_INTERVAL_TICKS;
-            BlockPos start = player.blockPosition();
-            BlockPos goal = target.blockPosition();
-            List<BlockPos> computed = computePath(level, start, goal);
-            if (!computed.isEmpty()) {
-                currentPath = computed;
-                pathIndex = 0;
+        // Stuck detection
+        Vec3 curPos = player.position();
+        if (lastPlayerPos != null && curPos.distanceToSqr(lastPlayerPos) < 0.015) {
+            stuckTicks++;
+            if (stuckTicks >= 15) {
+                stuckTicks = 0;
+                unstuckStrafeTicks = 8;
+                unstuckStrafeLeft = !unstuckStrafeLeft;
+                repathTimer = 0; // Force immediate repath
             }
+        } else {
+            stuckTicks = 0;
         }
+        lastPlayerPos = curPos;
 
-        Vec3 waypoint;
-        if (!currentPath.isEmpty() && pathIndex < currentPath.size()) {
-            // Advance waypoint if close
-            while (pathIndex < currentPath.size() - 1) {
-                BlockPos wp = currentPath.get(pathIndex);
-                double dx = (wp.getX() + 0.5) - player.getX();
-                double dz = (wp.getZ() + 0.5) - player.getZ();
-                double dy = Math.abs(wp.getY() - player.getY());
-                if (dx * dx + dz * dz < 0.45 && dy < 1.5) {
-                    pathIndex++;
-                } else {
-                    break;
+        // Fast direct-line shortcut if target is close and straight path is safely walkable
+        Vec3 aimPoint;
+        if (dist <= 14.0 && hasWalkableLine(level, curPos, target.position())) {
+            currentPath = Collections.emptyList();
+            pathIndex = 0;
+            aimPoint = target.position();
+        } else {
+            BlockPos goal = target.blockPosition();
+            boolean goalMoved = lastGoalPos == null || lastGoalPos.distSqr(goal) >= 4.0;
+            repathTimer--;
+            if (repathTimer <= 0 || currentPath.isEmpty() || pathIndex >= currentPath.size() || goalMoved) {
+                repathTimer = REPATH_INTERVAL_TICKS;
+                lastGoalPos = goal;
+                List<BlockPos> computed = computePath(level, player.blockPosition(), goal);
+                if (!computed.isEmpty()) {
+                    currentPath = computed;
+                    pathIndex = 0;
                 }
             }
-            BlockPos wp = currentPath.get(pathIndex);
-            waypoint = new Vec3(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5);
-        } else {
-            // Direct fallback steering toward entity
-            waypoint = target.position();
+
+            if (!currentPath.isEmpty() && pathIndex < currentPath.size()) {
+                // Advance past reached waypoints
+                while (pathIndex < currentPath.size() - 1) {
+                    BlockPos wp = currentPath.get(pathIndex);
+                    double dx = (wp.getX() + 0.5) - player.getX();
+                    double dz = (wp.getZ() + 0.5) - player.getZ();
+                    double dy = Math.abs(wp.getY() - player.getY());
+                    if (dx * dx + dz * dz < 0.65 && dy < 1.5) {
+                        pathIndex++;
+                    } else {
+                        break;
+                    }
+                }
+
+                // String-pulling lookahead: aim at the farthest directly-walkable waypoint (up to 6 ahead)
+                int lookAheadIdx = pathIndex;
+                int maxLook = Math.min(currentPath.size() - 1, pathIndex + 6);
+                for (int i = maxLook; i > pathIndex; i--) {
+                    BlockPos candidate = currentPath.get(i);
+                    Vec3 candVec = new Vec3(candidate.getX() + 0.5, candidate.getY(), candidate.getZ() + 0.5);
+                    if (hasWalkableLine(level, curPos, candVec)) {
+                        lookAheadIdx = i;
+                        break;
+                    }
+                }
+
+                BlockPos wp = currentPath.get(lookAheadIdx);
+                aimPoint = new Vec3(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5);
+            } else {
+                aimPoint = target.position();
+            }
         }
 
-        steerToward(mc, player, waypoint, cfg.sprint);
+        steerSmoothly(mc, level, player, aimPoint, target, cfg.sprint);
     }
 
-    private void steerToward(Minecraft mc, LocalPlayer player, Vec3 waypoint, boolean sprint) {
+    private void steerSmoothly(Minecraft mc, Level level, LocalPlayer player, Vec3 waypoint, Entity target, boolean sprint) {
         double dx = waypoint.x - player.getX();
         double dz = waypoint.z - player.getZ();
         float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
 
-        // Smooth yaw turn
-        float currentYaw = player.getYRot();
-        float delta = Mth.wrapDegrees(targetYaw - currentYaw);
-        float maxTurn = 22.0f;
-        float clamped = Mth.clamp(delta, -maxTurn, maxTurn);
-        player.setYRot(currentYaw + clamped);
+        // Smooth natural pitch: look gently toward target if nearby, otherwise look slightly forward
+        float targetPitch;
+        if (player.distanceTo(target) <= 12.0) {
+            targetPitch = computeAimToEntity(player, target)[1];
+        } else {
+            double dy = waypoint.y - player.getY();
+            targetPitch = (float) Mth.clamp(6.0 - dy * 8.0, -25.0, 25.0);
+        }
+
+        // Feed target into high-FPS SmoothRotator (no abrupt 20Hz snapping!)
+        rotator.setTarget(targetYaw, targetPitch, true, 10.5f);
+
+        float yawError = Math.abs(Mth.wrapDegrees(targetYaw - player.getYRot()));
 
         controllingKeys = true;
-        mc.options.keyUp.setDown(true);
-        mc.options.keySprint.setDown(sprint && Math.abs(delta) < 45.0f && !player.isShiftKeyDown());
+        // Move forward once roughly facing the right direction so turns look natural
+        mc.options.keyUp.setDown(yawError < 75.0f);
+        mc.options.keySprint.setDown(sprint && yawError < 35.0f && !player.isShiftKeyDown());
 
+        // Unstuck side-strafe if needed
+        if (unstuckStrafeTicks > 0) {
+            unstuckStrafeTicks--;
+            mc.options.keyLeft.setDown(unstuckStrafeLeft);
+            mc.options.keyRight.setDown(!unstuckStrafeLeft);
+        } else {
+            mc.options.keyLeft.setDown(false);
+            mc.options.keyRight.setDown(false);
+        }
+
+        // Predictive ledge jumping + water swimming
         boolean shouldJump = false;
         if (player.isInWater()) {
             shouldJump = true;
-        } else if (waypoint.y > player.getY() + 0.45 && player.onGround()) {
-            shouldJump = true;
-        } else if (player.horizontalCollision && player.onGround()) {
-            shouldJump = true;
+        } else if (player.onGround()) {
+            if (waypoint.y > player.getY() + 0.45 && yawError < 55.0f) {
+                shouldJump = true;
+            } else if (player.horizontalCollision) {
+                shouldJump = true;
+            } else if (hasStepAhead(level, player, targetYaw)) {
+                shouldJump = true;
+            }
         }
         mc.options.keyJump.setDown(shouldJump);
+    }
+
+    /**
+     * Checks 0.75 blocks ahead of player's feet to predict a 1-block step-up
+     * so the player jumps smoothly before colliding with the block.
+     */
+    private boolean hasStepAhead(Level level, LocalPlayer player, float yaw) {
+        double rad = Math.toRadians(yaw);
+        double fx = -Math.sin(rad) * 0.75;
+        double fz = Math.cos(rad) * 0.75;
+        BlockPos frontFeet = BlockPos.containing(player.getX() + fx, player.getY() + 0.1, player.getZ() + fz);
+        if (!isPassable(level, frontFeet)
+                && isPassable(level, frontFeet.above())
+                && isPassable(level, frontFeet.above(2))) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Samples points along a straight horizontal segment to verify it is flat/step-safe and free of hazards.
+     */
+    private boolean hasWalkableLine(Level level, Vec3 from, Vec3 to) {
+        double dx = to.x - from.x;
+        double dz = to.z - from.z;
+        double horizDist = Math.sqrt(dx * dx + dz * dz);
+        if (horizDist < 0.5) return true;
+        if (Math.abs(to.y - from.y) > 2.5) return false;
+
+        int steps = Math.max(2, (int) Math.ceil(horizDist * 2.0));
+        int prevY = Mth.floor(from.y);
+
+        for (int i = 1; i <= steps; i++) {
+            double t = (double) i / steps;
+            int bx = Mth.floor(from.x + dx * t);
+            int bz = Mth.floor(from.z + dz * t);
+            BlockPos stand = findStandableY(level, bx, prevY, bz);
+            if (stand == null) return false;
+            if (Math.abs(stand.getY() - prevY) > 1) return false;
+            prevY = stand.getY();
+        }
+        return true;
+    }
+
+    private float[] computeAimToEntity(LocalPlayer player, Entity target) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 aim = target.getBoundingBox().getCenter();
+        double dx = aim.x - eye.x;
+        double dy = aim.y - eye.y;
+        double dz = aim.z - eye.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
+        float pitch = (float) -(Mth.atan2(dy, horiz) * (180.0 / Math.PI));
+        return new float[]{yaw, Mth.clamp(pitch, -89.0f, 89.0f)};
     }
 
     public void stop(Minecraft mc) {
         currentPath = Collections.emptyList();
         pathIndex = 0;
         repathTimer = 0;
-        releaseControls(mc);
+        lastGoalPos = null;
+        lastPlayerPos = null;
+        stuckTicks = 0;
+        unstuckStrafeTicks = 0;
+        releaseControls(mc, true);
     }
 
-    private void releaseControls(Minecraft mc) {
+    private void releaseControls(Minecraft mc, boolean clearRotator) {
+        if (clearRotator) {
+            rotator.clear();
+        }
         if (controllingKeys && mc != null && mc.options != null) {
             mc.options.keyUp.setDown(false);
             mc.options.keyJump.setDown(false);
             mc.options.keySprint.setDown(false);
+            mc.options.keyLeft.setDown(false);
+            mc.options.keyRight.setDown(false);
             controllingKeys = false;
         }
     }
@@ -158,7 +305,6 @@ public class SimplePathfinder {
                 int nz = current.pos.getZ() + dir[1];
                 boolean diagonal = dir[0] != 0 && dir[1] != 0;
 
-                // Avoid corner clipping on diagonals
                 if (diagonal) {
                     if (!isPassable(level, new BlockPos(current.pos.getX() + dir[0], current.pos.getY(), current.pos.getZ()))
                             || !isPassable(level, new BlockPos(current.pos.getX(), current.pos.getY(), current.pos.getZ() + dir[1]))) {
@@ -188,17 +334,14 @@ public class SimplePathfinder {
     }
 
     private BlockPos findStandableY(Level level, int x, int baseY, int z) {
-        // Same level
         BlockPos same = new BlockPos(x, baseY, z);
         if (canStandAt(level, same)) return same;
 
-        // Step up 1 block
         BlockPos up = new BlockPos(x, baseY + 1, z);
         if (canStandAt(level, up) && isPassable(level, new BlockPos(x, baseY + 2, z))) {
             return up;
         }
 
-        // Drop down up to 3 blocks
         for (int drop = 1; drop <= 3; drop++) {
             BlockPos down = new BlockPos(x, baseY - drop, z);
             if (!isPassable(level, new BlockPos(x, baseY - drop + 1, z))) break;
@@ -213,7 +356,6 @@ public class SimplePathfinder {
         BlockPos below = pos.below();
         if (isDangerous(level, below)) return false;
 
-        // Allow swimming in water
         if (level.getFluidState(pos).is(FluidTags.WATER)) return true;
 
         BlockState belowState = level.getBlockState(below);
