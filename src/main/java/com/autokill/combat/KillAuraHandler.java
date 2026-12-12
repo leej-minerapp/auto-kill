@@ -1,0 +1,172 @@
+package com.autokill.combat;
+
+import com.autokill.config.AutoKillConfig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MaceItem;
+import net.minecraft.world.item.TridentItem;
+
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * KillAura implementation referencing Meteor Client's KillAura module.
+ */
+public class KillAuraHandler {
+    private final CriticalsHandler criticals;
+
+    private List<LivingEntity> targets = Collections.emptyList();
+    private int hitTimer = 0;
+    private int previousSlot = -1;
+    private boolean swapped = false;
+    private boolean attacking = false;
+
+    public KillAuraHandler(CriticalsHandler criticals) {
+        this.criticals = criticals;
+    }
+
+    public boolean isAttacking() {
+        return attacking;
+    }
+
+    public LivingEntity getPrimaryTarget() {
+        return targets.isEmpty() ? null : targets.get(0);
+    }
+
+    public void tick(Minecraft mc) {
+        AutoKillConfig cfg = AutoKillConfig.get();
+        LocalPlayer player = mc.player;
+        if (!cfg.enabled || !cfg.killAuraEnabled || player == null || mc.level == null || mc.gameMode == null) {
+            stopAttacking(player);
+            return;
+        }
+
+        if (cfg.pauseOnUse && player.isUsingItem()) {
+            attacking = false;
+            return;
+        }
+
+        targets = TargetSelector.collectKillAuraTargets(mc);
+        if (targets.isEmpty()) {
+            stopAttacking(player);
+            return;
+        }
+
+        LivingEntity primary = targets.get(0);
+        attacking = true;
+
+        // Auto-switch weapon (or Axe for shield breaking)
+        if (cfg.autoSwitch) {
+            boolean needShieldBreak = cfg.shieldMode == AutoKillConfig.ShieldMode.BREAK && primary.isBlocking();
+            int bestSlot = findBestWeaponSlot(player.getInventory(), needShieldBreak);
+            if (bestSlot != -1 && bestSlot != player.getInventory().getSelectedSlot()) {
+                if (!swapped) {
+                    previousSlot = player.getInventory().getSelectedSlot();
+                    swapped = true;
+                }
+                player.getInventory().setSelectedSlot(bestSlot);
+            }
+        }
+
+        // Rotation: Always mode
+        if (cfg.rotationMode == AutoKillConfig.RotationMode.ALWAYS) {
+            applyRotation(mc, player, primary, cfg.silentRotation);
+        }
+
+        // Delay check
+        if (!delayCheck(player, cfg)) {
+            return;
+        }
+
+        // Attack each target up to maxTargets
+        for (LivingEntity target : targets) {
+            if (cfg.shieldMode == AutoKillConfig.ShieldMode.NONE && target.isBlocking()) {
+                continue;
+            }
+
+            if (cfg.rotationMode == AutoKillConfig.RotationMode.ON_HIT) {
+                applyRotation(mc, player, target, cfg.silentRotation);
+            }
+
+            boolean deferred = criticals.prepareKillAuraCrit(mc, target);
+            if (!deferred) {
+                mc.gameMode.attack(player, target);
+                player.swing(InteractionHand.MAIN_HAND);
+            }
+        }
+
+        hitTimer = 0;
+    }
+
+    private void applyRotation(Minecraft mc, LocalPlayer player, LivingEntity target, boolean silent) {
+        float[] rot = TargetSelector.getRotationsTo(player, target);
+        if (silent && mc.getConnection() != null) {
+            mc.getConnection().send(new ServerboundMovePlayerPacket.Rot(
+                    rot[0], rot[1], player.onGround(), player.horizontalCollision
+            ));
+        } else {
+            player.setYRot(rot[0]);
+            player.setXRot(rot[1]);
+        }
+    }
+
+    private boolean delayCheck(LocalPlayer player, AutoKillConfig cfg) {
+        if (cfg.smartCooldown) {
+            return player.getAttackStrengthScale(0.5f) >= 0.99f;
+        } else {
+            hitTimer++;
+            return hitTimer >= cfg.customDelayTicks;
+        }
+    }
+
+    private int findBestWeaponSlot(Inventory inv, boolean preferAxe) {
+        int bestSlot = -1;
+        double bestScore = -1.0;
+
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inv.getItem(i);
+            if (stack.isEmpty()) continue;
+
+            double score = scoreWeapon(stack, preferAxe);
+            if (score > bestScore) {
+                bestScore = score;
+                bestSlot = i;
+            }
+        }
+        return bestScore > 0 ? bestSlot : -1;
+    }
+
+    private double scoreWeapon(ItemStack stack, boolean preferAxe) {
+        boolean isAxe = stack.getItem() instanceof AxeItem;
+        boolean isSword = stack.is(ItemTags.SWORDS);
+        boolean isMace = stack.getItem() instanceof MaceItem;
+        boolean isTrident = stack.getItem() instanceof TridentItem;
+
+        if (preferAxe) {
+            return isAxe ? 100.0 : -1.0;
+        }
+
+        if (isSword) return 80.0;
+        if (isAxe) return 60.0;
+        if (isMace) return 70.0;
+        if (isTrident) return 50.0;
+        return -1.0;
+    }
+
+    public void stopAttacking(LocalPlayer player) {
+        attacking = false;
+        targets = Collections.emptyList();
+        if (swapped && AutoKillConfig.get().swapBack && player != null && previousSlot >= 0 && previousSlot < 9) {
+            player.getInventory().setSelectedSlot(previousSlot);
+        }
+        swapped = false;
+        previousSlot = -1;
+    }
+}

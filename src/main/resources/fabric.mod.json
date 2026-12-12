@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "autokill",
+  "version": "${version}",
+  "name": "Auto Kill",
+  "description": "Automatic entity pathfinding (Baritone / Built-in 3D A*) combined with KillAura, Criticals, and 12-language GUI for Fabric 1.21.11. Create By LeeJ MineRapp.",
+  "authors": [
+    "LeeJ MineRapp"
+  ],
+  "license": "MIT",
+  "icon": "assets/autokill/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.autokill.AutoKillMod"
+    ]
+  },
+  "mixins": [
+    "autokill.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.2",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "baritone-meteor": "*"
+  }
+}

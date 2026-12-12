@@ -1,0 +1,118 @@
+package com.autokill;
+
+import com.autokill.combat.CriticalsHandler;
+import com.autokill.combat.KillAuraHandler;
+import com.autokill.config.AutoKillConfig;
+import com.autokill.gui.AutoKillScreen;
+import com.autokill.gui.HudOverlay;
+import com.autokill.i18n.I18n;
+import com.autokill.pathing.PathingController;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class AutoKillMod implements ClientModInitializer {
+    public static final String MOD_ID = "autokill";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    private static KeyMapping openMenuKey;
+    private static KeyMapping toggleKey;
+
+    private static final CriticalsHandler criticalsHandler = new CriticalsHandler();
+    private static final KillAuraHandler killAuraHandler = new KillAuraHandler(criticalsHandler);
+    private static final PathingController pathingController = new PathingController();
+
+    public static CriticalsHandler getCriticalsHandler() {
+        return criticalsHandler;
+    }
+
+    public static KillAuraHandler getKillAuraHandler() {
+        return killAuraHandler;
+    }
+
+    public static PathingController getPathingController() {
+        return pathingController;
+    }
+
+    @Override
+    public void onInitializeClient() {
+        AutoKillConfig.load();
+        I18n.init();
+
+        KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
+
+        openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.autokill.open_menu",
+                InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_INSERT,
+                category
+        ));
+
+        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.autokill.toggle",
+                InputConstants.Type.KEYSYM,
+                InputConstants.UNKNOWN.getValue(),
+                category
+        ));
+
+        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+
+        HudElementRegistry.attachElementAfter(
+                VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "hud"),
+                HudOverlay::render
+        );
+
+        LOGGER.info("Auto Kill mod initialized for Minecraft 1.21.11");
+    }
+
+    private void onClientTick(Minecraft mc) {
+        while (openMenuKey.consumeClick()) {
+            if (mc.screen instanceof AutoKillScreen) {
+                mc.setScreen(null);
+            } else {
+                mc.setScreen(new AutoKillScreen());
+            }
+        }
+
+        while (toggleKey.consumeClick()) {
+            AutoKillConfig cfg = AutoKillConfig.get();
+            cfg.enabled = !cfg.enabled;
+            AutoKillConfig.save();
+            if (!cfg.enabled) {
+                stopAll(mc);
+            }
+            if (mc.player != null) {
+                mc.player.displayClientMessage(
+                        Component.literal(cfg.enabled ? I18n.tr("chat.toggle.on") : I18n.tr("chat.toggle.off")),
+                        true
+                );
+            }
+        }
+
+        if (mc.player == null || mc.level == null) {
+            stopAll(mc);
+            return;
+        }
+
+        criticalsHandler.tick(mc);
+        killAuraHandler.tick(mc);
+        pathingController.tick(mc, killAuraHandler.isAttacking());
+    }
+
+    public static void stopAll(Minecraft mc) {
+        criticalsHandler.reset();
+        killAuraHandler.stopAttacking(mc != null ? mc.player : null);
+        pathingController.stop(mc);
+    }
+}
