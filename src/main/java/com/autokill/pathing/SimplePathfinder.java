@@ -15,19 +15,13 @@ import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 /**
- * Upgraded standalone 3D A* pathfinder & smooth movement controller.
- * Features:
- * - Line-of-sight string-pulling / lookahead (eliminates grid zigzagging)
- * - High-FPS exponential SmoothRotator integration (silky smooth head movement)
- * - Predictive ledge jumping (jumps cleanly before bumping into 1-block steps)
- * - Stuck detection & recovery
- * Works 100% standalone without Baritone or Meteor Client.
+ * Standalone 3D A* pathfinder with 100% FREE-CAMERA 4-way movement (W/A/S/D).
+ * Never locks or turns the player's camera view — you can look around freely
+ * while your character automatically navigates toward the target entity.
  */
 public class SimplePathfinder {
     private static final int MAX_NODES = 2400;
     private static final int REPATH_INTERVAL_TICKS = 15;
-
-    private final SmoothRotator rotator;
 
     private List<BlockPos> currentPath = Collections.emptyList();
     private int pathIndex = 0;
@@ -38,23 +32,19 @@ public class SimplePathfinder {
     // Stuck detection
     private Vec3 lastPlayerPos = null;
     private int stuckTicks = 0;
-    private int unstuckStrafeTicks = 0;
-    private boolean unstuckStrafeLeft = true;
+    private int unstuckTicks = 0;
+    private boolean unstuckRight = true;
 
     private static final int[][] CARDINAL_AND_DIAG = {
             {1, 0}, {-1, 0}, {0, 1}, {0, -1},
             {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
     };
 
-    public SimplePathfinder(SmoothRotator rotator) {
-        this.rotator = rotator;
-    }
-
     public void tick(Minecraft mc, Entity target, boolean paused) {
         LocalPlayer player = mc.player;
         Level level = mc.level;
         if (player == null || level == null || target == null) {
-            releaseControls(mc, true);
+            releaseControls(mc);
             return;
         }
 
@@ -62,14 +52,7 @@ public class SimplePathfinder {
         double dist = player.distanceTo(target);
 
         if (paused || dist <= cfg.stopDistance) {
-            releaseControls(mc, false);
-            // When within stop distance and not paused by combat, gently keep facing the target smoothly
-            if (dist <= cfg.stopDistance && !paused) {
-                float[] aim = computeAimToEntity(player, target);
-                rotator.setTarget(aim[0], aim[1], true, 12.0f);
-            } else if (!paused) {
-                rotator.clear();
-            }
+            releaseControls(mc);
             return;
         }
 
@@ -79,16 +62,16 @@ public class SimplePathfinder {
             stuckTicks++;
             if (stuckTicks >= 15) {
                 stuckTicks = 0;
-                unstuckStrafeTicks = 8;
-                unstuckStrafeLeft = !unstuckStrafeLeft;
-                repathTimer = 0; // Force immediate repath
+                unstuckTicks = 8;
+                unstuckRight = !unstuckRight;
+                repathTimer = 0;
             }
         } else {
             stuckTicks = 0;
         }
         lastPlayerPos = curPos;
 
-        // Fast direct-line shortcut if target is close and straight path is safely walkable
+        // Direct-line shortcut when clear & safely walkable
         Vec3 aimPoint;
         if (dist <= 14.0 && hasWalkableLine(level, curPos, target.position())) {
             currentPath = Collections.emptyList();
@@ -109,7 +92,6 @@ public class SimplePathfinder {
             }
 
             if (!currentPath.isEmpty() && pathIndex < currentPath.size()) {
-                // Advance past reached waypoints
                 while (pathIndex < currentPath.size() - 1) {
                     BlockPos wp = currentPath.get(pathIndex);
                     double dx = (wp.getX() + 0.5) - player.getX();
@@ -122,7 +104,7 @@ public class SimplePathfinder {
                     }
                 }
 
-                // String-pulling lookahead: aim at the farthest directly-walkable waypoint (up to 6 ahead)
+                // String-pulling lookahead to skip grid zigzagging
                 int lookAheadIdx = pathIndex;
                 int maxLook = Math.min(currentPath.size() - 1, pathIndex + 6);
                 for (int i = maxLook; i > pathIndex; i--) {
@@ -141,79 +123,68 @@ public class SimplePathfinder {
             }
         }
 
-        steerSmoothly(mc, level, player, aimPoint, target, cfg.sprint);
+        moveFreeCamera(mc, level, player, aimPoint, cfg.sprint);
     }
 
-    private void steerSmoothly(Minecraft mc, Level level, LocalPlayer player, Vec3 waypoint, Entity target, boolean sprint) {
+    /**
+     * Moves toward waypoint using W/A/S/D relative to the player's current free camera yaw.
+     * Never modifies player.yRot or player.xRot!
+     */
+    private void moveFreeCamera(Minecraft mc, Level level, LocalPlayer player, Vec3 waypoint, boolean sprint) {
         double dx = waypoint.x - player.getX();
         double dz = waypoint.z - player.getZ();
-        float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
+        float desiredYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
 
-        // Smooth natural pitch: look gently toward target if nearby, otherwise look slightly forward
-        float targetPitch;
-        if (player.distanceTo(target) <= 12.0) {
-            targetPitch = computeAimToEntity(player, target)[1];
-        } else {
-            double dy = waypoint.y - player.getY();
-            targetPitch = (float) Mth.clamp(6.0 - dy * 8.0, -25.0, 25.0);
+        // Angle of desired movement relative to where the player is currently looking
+        // In Minecraft: positive yaw turns right, negative yaw turns left
+        float relAngle = Mth.wrapDegrees(desiredYaw - player.getYRot());
+        float absRel = Math.abs(relAngle);
+
+        boolean forward = absRel < 67.5f;
+        boolean backward = absRel > 112.5f;
+        boolean right = relAngle > 22.5f && relAngle < 157.5f;
+        boolean left = relAngle < -22.5f && relAngle > -157.5f;
+
+        if (unstuckTicks > 0) {
+            unstuckTicks--;
+            right = unstuckRight;
+            left = !unstuckRight;
         }
-
-        // Feed target into high-FPS SmoothRotator (no abrupt 20Hz snapping!)
-        rotator.setTarget(targetYaw, targetPitch, true, 10.5f);
-
-        float yawError = Math.abs(Mth.wrapDegrees(targetYaw - player.getYRot()));
 
         controllingKeys = true;
-        // Move forward once roughly facing the right direction so turns look natural
-        mc.options.keyUp.setDown(yawError < 75.0f);
-        mc.options.keySprint.setDown(sprint && yawError < 35.0f && !player.isShiftKeyDown());
+        mc.options.keyUp.setDown(forward);
+        mc.options.keyDown.setDown(backward);
+        mc.options.keyLeft.setDown(left);
+        mc.options.keyRight.setDown(right);
+        // Only sprint when moving mostly forward (Minecraft only allows sprinting with W)
+        mc.options.keySprint.setDown(sprint && forward && absRel < 40.0f && !player.isShiftKeyDown());
 
-        // Unstuck side-strafe if needed
-        if (unstuckStrafeTicks > 0) {
-            unstuckStrafeTicks--;
-            mc.options.keyLeft.setDown(unstuckStrafeLeft);
-            mc.options.keyRight.setDown(!unstuckStrafeLeft);
-        } else {
-            mc.options.keyLeft.setDown(false);
-            mc.options.keyRight.setDown(false);
-        }
-
-        // Predictive ledge jumping + water swimming
+        // Only jump when actually needed for terrain (water, step-up ledge, or horizontal obstacle)
         boolean shouldJump = false;
         if (player.isInWater()) {
             shouldJump = true;
         } else if (player.onGround()) {
-            if (waypoint.y > player.getY() + 0.45 && yawError < 55.0f) {
+            if (waypoint.y > player.getY() + 0.55) {
                 shouldJump = true;
             } else if (player.horizontalCollision) {
                 shouldJump = true;
-            } else if (hasStepAhead(level, player, targetYaw)) {
+            } else if (hasStepAhead(level, player, desiredYaw)) {
                 shouldJump = true;
             }
         }
         mc.options.keyJump.setDown(shouldJump);
     }
 
-    /**
-     * Checks 0.75 blocks ahead of player's feet to predict a 1-block step-up
-     * so the player jumps smoothly before colliding with the block.
-     */
-    private boolean hasStepAhead(Level level, LocalPlayer player, float yaw) {
-        double rad = Math.toRadians(yaw);
-        double fx = -Math.sin(rad) * 0.75;
-        double fz = Math.cos(rad) * 0.75;
+    private boolean hasStepAhead(Level level, LocalPlayer player, float moveYaw) {
+        double rad = Math.toRadians(moveYaw);
+        double fx = -Math.sin(rad) * 0.72;
+        double fz = Math.cos(rad) * 0.72;
         BlockPos frontFeet = BlockPos.containing(player.getX() + fx, player.getY() + 0.1, player.getZ() + fz);
-        if (!isPassable(level, frontFeet)
+        return !isPassable(level, frontFeet)
                 && isPassable(level, frontFeet.above())
-                && isPassable(level, frontFeet.above(2))) {
-            return true;
-        }
-        return false;
+                && isPassable(level, frontFeet.above(2));
     }
 
-    /**
-     * Samples points along a straight horizontal segment to verify it is flat/step-safe and free of hazards.
-     */
     private boolean hasWalkableLine(Level level, Vec3 from, Vec3 to) {
         double dx = to.x - from.x;
         double dz = to.z - from.z;
@@ -236,18 +207,6 @@ public class SimplePathfinder {
         return true;
     }
 
-    private float[] computeAimToEntity(LocalPlayer player, Entity target) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 aim = target.getBoundingBox().getCenter();
-        double dx = aim.x - eye.x;
-        double dy = aim.y - eye.y;
-        double dz = aim.z - eye.z;
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-        float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
-        float pitch = (float) -(Mth.atan2(dy, horiz) * (180.0 / Math.PI));
-        return new float[]{yaw, Mth.clamp(pitch, -89.0f, 89.0f)};
-    }
-
     public void stop(Minecraft mc) {
         currentPath = Collections.emptyList();
         pathIndex = 0;
@@ -255,20 +214,18 @@ public class SimplePathfinder {
         lastGoalPos = null;
         lastPlayerPos = null;
         stuckTicks = 0;
-        unstuckStrafeTicks = 0;
-        releaseControls(mc, true);
+        unstuckTicks = 0;
+        releaseControls(mc);
     }
 
-    private void releaseControls(Minecraft mc, boolean clearRotator) {
-        if (clearRotator) {
-            rotator.clear();
-        }
+    private void releaseControls(Minecraft mc) {
         if (controllingKeys && mc != null && mc.options != null) {
             mc.options.keyUp.setDown(false);
-            mc.options.keyJump.setDown(false);
-            mc.options.keySprint.setDown(false);
+            mc.options.keyDown.setDown(false);
             mc.options.keyLeft.setDown(false);
             mc.options.keyRight.setDown(false);
+            mc.options.keyJump.setDown(false);
+            mc.options.keySprint.setDown(false);
             controllingKeys = false;
         }
     }

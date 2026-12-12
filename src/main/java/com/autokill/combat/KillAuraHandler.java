@@ -1,6 +1,5 @@
 package com.autokill.combat;
 
-import com.autokill.AutoKillMod;
 import com.autokill.config.AutoKillConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -106,15 +105,16 @@ public class KillAuraHandler {
         hitTimer = 0;
     }
 
+    /**
+     * Never locks or moves the player's client camera.
+     * When rotation is enabled, only sends a silent server-side rotation packet.
+     */
     private void applyRotation(Minecraft mc, LocalPlayer player, LivingEntity target, boolean silent) {
+        if (mc.getConnection() == null) return;
         float[] rot = TargetSelector.getRotationsTo(player, target);
-        if (silent && mc.getConnection() != null) {
-            mc.getConnection().send(new ServerboundMovePlayerPacket.Rot(
-                    rot[0], rot[1], player.onGround(), player.horizontalCollision
-            ));
-        } else {
-            AutoKillMod.getPathingController().getSmoothRotator().setTarget(rot[0], rot[1], true, 14.0f);
-        }
+        mc.getConnection().send(new ServerboundMovePlayerPacket.Rot(
+                rot[0], rot[1], player.onGround(), player.horizontalCollision
+        ));
     }
 
     private boolean delayCheck(LocalPlayer player, AutoKillConfig cfg) {

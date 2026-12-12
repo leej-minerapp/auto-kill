@@ -40,7 +40,7 @@ public class AutoKillConfig {
     public boolean killAuraEnabled = true;
     public double range = 4.2;
     public double wallsRange = 3.0;
-    public RotationMode rotationMode = RotationMode.ON_HIT;
+    public RotationMode rotationMode = RotationMode.NONE;
     public boolean silentRotation = true;
     public SortPriority sortPriority = SortPriority.LOWEST_DISTANCE;
     public int maxTargets = 1;

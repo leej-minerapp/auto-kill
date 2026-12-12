@@ -6,6 +6,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundSwingPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -51,16 +52,19 @@ public class CriticalsHandler {
 
         switch (cfg.criticalsMode) {
             case PACKET -> {
+                stopSprintForCrit(mc, player);
                 sendPosPacket(mc, 0.0625);
                 sendPosPacket(mc, 0.0);
                 return false;
             }
             case UPDATED_NCP -> {
+                stopSprintForCrit(mc, player);
                 sendPosPacket(mc, 8.0E-7);
                 sendPosPacket(mc, 0.0);
                 return false;
             }
             case OLD_NCP -> {
+                stopSprintForCrit(mc, player);
                 sendPosPacket(mc, 0.11);
                 sendPosPacket(mc, 0.1100013579);
                 sendPosPacket(mc, 1.3579E-6);
@@ -113,16 +117,19 @@ public class CriticalsHandler {
 
             switch (cfg.criticalsMode) {
                 case PACKET -> {
+                    stopSprintForCrit(mc, player);
                     sendPosPacket(mc, 0.0625);
                     sendPosPacket(mc, 0.0);
                     return false;
                 }
                 case UPDATED_NCP -> {
+                    stopSprintForCrit(mc, player);
                     sendPosPacket(mc, 8.0E-7);
                     sendPosPacket(mc, 0.0);
                     return false;
                 }
                 case OLD_NCP -> {
+                    stopSprintForCrit(mc, player);
                     sendPosPacket(mc, 0.11);
                     sendPosPacket(mc, 0.1100013579);
                     sendPosPacket(mc, 1.3579E-6);
@@ -211,6 +218,24 @@ public class CriticalsHandler {
         pendingTarget = null;
         pendingAttackPacket = null;
         pendingSwingPacket = null;
+    }
+
+    /**
+     * Minecraft cancels critical hits if player.isSprinting() is true on the server.
+     * Sending STOP_SPRINTING right before the position packets guarantees packet crits without jumping.
+     */
+    private void stopSprintForCrit(Minecraft mc, LocalPlayer player) {
+        if (player.isSprinting() && mc.getConnection() != null) {
+            bypassIntercept = true;
+            try {
+                mc.getConnection().send(new ServerboundPlayerCommandPacket(
+                        player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING
+                ));
+                player.setSprinting(false);
+            } finally {
+                bypassIntercept = false;
+            }
+        }
     }
 
     private void sendPosPacket(Minecraft mc, double yOffset) {
