@@ -7,9 +7,7 @@ import com.autokill.pathing.BaritoneBridge;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -27,19 +25,36 @@ import org.lwjgl.glfw.GLFW;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
- * Compact (70% scale) Insert-key mod menu GUI for Auto Kill.
- * Features:
- * - 12-language Globe picker
- * - Pill toggle switches (gray OFF / green ON) for boolean settings
- * - Per-setting Reset-to-Default (↺) buttons for numeric & enum settings
- * - Clickable & draggable scrollbar in Entities tab
- * - Meteor-style Toggle Keybind box (default: None)
+ * Compact (70% scale) unified iOS Dark Mode GUI for Auto Kill.
+ * Every control shares one clean iOS rounded-card visual language.
  * Create By LeeJ MineRapp.
  */
 public class AutoKillScreen extends Screen {
+    // === iOS Dark Mode Palette ===
+    private static final int IOS_WINDOW_BG      = 0xEB1C1C1E;
+    private static final int IOS_HEADER_BG      = 0xF2242426;
+    private static final int IOS_CARD_BG        = 0xFF2C2C2E;
+    private static final int IOS_CARD_HOVER     = 0xFF3A3A3C;
+    private static final int IOS_SEGMENT_BG     = 0xFF262629;
+    private static final int IOS_SEGMENT_ACTIVE = 0xFF48484A;
+    private static final int IOS_SEPARATOR      = 0xFF38383A;
+    private static final int IOS_WINDOW_BORDER  = 0x44FFFFFF;
+    private static final int IOS_GREEN          = 0xFF34C759;
+    private static final int IOS_BLUE           = 0xFF0A84FF;
+    private static final int IOS_BLUE_HOVER     = 0xFF409CFF;
+    private static final int IOS_GRAY_OFF       = 0xFF48484A;
+    private static final int IOS_TEXT_PRIMARY   = 0xFFF2F2F7;
+    private static final int IOS_TEXT_SECONDARY = 0xFFAEAEB2;
+    private static final int IOS_TEXT_MUTED     = 0xFF8E8E93;
+    private static final int IOS_RED            = 0xFFFF453A;
+    private static final int IOS_YELLOW         = 0xFFFFD60A;
+
     private enum Tab {
         ENTITIES("tab.entities"),
         PATHFINDING("tab.pathfinding"),
@@ -66,13 +81,13 @@ public class AutoKillScreen extends Screen {
     private static EntityFilter entityFilter = EntityFilter.ALL;
     private static String lastSearch = "";
 
-    // Compact 70% panel dimensions (was 520x336 -> now 376x244)
     private int panelX, panelY, panelW, panelH;
+    private int segX, segY, segW, segH;
     private int listX, listY, listW, listH;
     private static final int ROW_HEIGHT = 17;
-    private static final int SCROLLBAR_W = 7;
+    private static final int SCROLLBAR_W = 6;
+    private static final int CTRL_H = 18;
 
-    // Scrollbar drag state
     private boolean draggingScrollbar = false;
 
     // Globe button & language dropdown
@@ -82,8 +97,9 @@ public class AutoKillScreen extends Screen {
     private int dropX, dropY, dropW, dropH;
     private static final int LANG_ROW_H = 15;
 
-    // Meteor-style Keybind box in footer
+    // Footer keybind box + its reset icon button
     private int bindX, bindY, bindW, bindH;
+    private int bindResetX, bindResetY, bindResetSize;
     private boolean listeningForBind = false;
 
     private EditBox searchBox;
@@ -162,62 +178,66 @@ public class AutoKillScreen extends Screen {
         super.init();
         clearWidgets();
 
-        panelW = Math.min(376, this.width - 16);
-        panelH = Math.min(244, this.height - 16);
+        panelW = Math.min(378, this.width - 16);
+        panelH = Math.min(248, this.height - 16);
         panelX = (this.width - panelW) / 2;
         panelY = (this.height - panelH) / 2;
 
-        // Globe button to the left of Master ON/OFF button
-        int masterW = 92;
-        globeX = panelX + panelW - masterW - GLOBE_SIZE - 12;
-        globeY = panelY + 3;
+        // Top header right: Globe button + Master iOS Pill button
+        int masterW = 86;
+        int masterX = panelX + panelW - masterW - 8;
+        int masterY = panelY + 4;
+        globeX = masterX - GLOBE_SIZE - 5;
+        globeY = panelY + 4;
 
         dropW = 132;
         dropH = I18n.LANGUAGES.size() * LANG_ROW_H + 18;
-        dropX = Math.min(globeX, panelX + panelW - dropW - 4);
-        dropY = globeY + GLOBE_SIZE + 2;
+        dropX = Math.min(globeX, panelX + panelW - dropW - 6);
+        dropY = globeY + GLOBE_SIZE + 3;
 
-        // Keybind box in footer right
-        bindW = 112;
-        bindH = 14;
-        bindX = panelX + panelW - bindW - 8;
-        bindY = panelY + panelH - 17;
+        // Footer keybind box + reset button on bottom-right
+        bindResetSize = 15;
+        bindH = 15;
+        bindW = 96;
+        bindResetX = panelX + panelW - bindResetSize - 8;
+        bindResetY = panelY + panelH - 18;
+        bindX = bindResetX - bindW - 3;
+        bindY = bindResetY;
 
         AutoKillConfig cfg = AutoKillConfig.get();
 
-        // Master ON/OFF button (normal button, no toggle switch as requested)
-        addRenderableWidget(Button.builder(
-                Component.literal(cfg.enabled ? I18n.tr("menu.master.on") : I18n.tr("menu.master.off")),
-                btn -> {
-                    cfg.enabled = !cfg.enabled;
-                    AutoKillConfig.save();
-                    if (!cfg.enabled) {
-                        AutoKillMod.stopAll(Minecraft.getInstance());
-                    }
-                    btn.setMessage(Component.literal(cfg.enabled ? I18n.tr("menu.master.on") : I18n.tr("menu.master.off")));
-                }
-        ).bounds(panelX + panelW - masterW - 8, panelY + 3, masterW, 18).build());
+        // Master ON/OFF iOS pill button (normal button, no toggle switch)
+        addRenderableWidget(new IOSMasterButton(masterX, masterY, masterW, 18, () -> cfg.enabled, () -> {
+            cfg.enabled = !cfg.enabled;
+            AutoKillConfig.save();
+            if (!cfg.enabled) {
+                AutoKillMod.stopAll(Minecraft.getInstance());
+            }
+        }));
 
-        // Tab bar
-        int tabY = panelY + 26;
-        int tabW = (panelW - 16 - 9) / 4;
+        // iOS Segmented Control Tab Bar
+        segX = panelX + 8;
+        segY = panelY + 29;
+        segW = panelW - 16;
+        segH = 18;
         Tab[] tabs = Tab.values();
+        int segItemW = (segW - 4) / tabs.length;
         for (int i = 0; i < tabs.length; i++) {
             final Tab tab = tabs[i];
+            int bx = segX + 2 + i * segItemW;
+            int bw = (i == tabs.length - 1) ? (segX + segW - 2 - bx) : segItemW;
             String title = tab == Tab.ENTITIES
                     ? tab.label() + " (" + cfg.selectedEntities.size() + ")"
                     : tab.label();
-            Button tabBtn = Button.builder(Component.literal(title), btn -> {
+            addRenderableWidget(new IOSSegmentButton(bx, segY + 2, bw, segH - 4, title, () -> currentTab == tab, () -> {
                 currentTab = tab;
                 langDropdownOpen = false;
                 listeningForBind = false;
                 init();
-            }).bounds(panelX + 8 + i * (tabW + 3), tabY, tabW, 16).build();
-            tabBtn.active = (currentTab != tab);
-            addRenderableWidget(tabBtn);
+            }));
         }
 
-        int contentY = panelY + 46;
+        int contentY = panelY + 52;
         switch (currentTab) {
             case ENTITIES -> initEntitiesTab(contentY);
             case PATHFINDING -> initPathfindingTab(contentY);
@@ -230,7 +250,9 @@ public class AutoKillScreen extends Screen {
         refreshNearbyCounts();
         AutoKillConfig cfg = AutoKillConfig.get();
 
-        searchBox = new EditBox(this.font, panelX + 8, startY, panelW - 16, 15, Component.literal(I18n.tr("entities.search.hint")));
+        // Clean borderless EditBox drawn inside an iOS rounded search pill
+        searchBox = new EditBox(this.font, panelX + 14, startY + 4, panelW - 28, 12, Component.literal(I18n.tr("entities.search.hint")));
+        searchBox.setBordered(false);
         searchBox.setHint(Component.literal(I18n.tr("entities.search.hint")));
         searchBox.setValue(lastSearch);
         searchBox.setResponder(s -> {
@@ -239,20 +261,20 @@ public class AutoKillScreen extends Screen {
         });
         addRenderableWidget(searchBox);
 
-        int rowY = startY + 18;
+        int rowY = startY + 20;
         int x = panelX + 8;
         for (EntityFilter f : EntityFilter.values()) {
-            Button btn = Button.builder(Component.literal(f.label()), b -> {
+            addRenderableWidget(new IOSPillActionButton(x, rowY, 50, 15, f.label(),
+                    () -> entityFilter == f, IOS_BLUE, () -> {
                 entityFilter = f;
                 scrollOffset = 0;
                 init();
-            }).bounds(x, rowY, 50, 15).build();
-            btn.active = (entityFilter != f);
-            addRenderableWidget(btn);
+            }));
             x += 52;
         }
 
-        addRenderableWidget(Button.builder(Component.literal(I18n.tr("entities.action.add_hostile")), b -> {
+        addRenderableWidget(new IOSPillActionButton(panelX + panelW - 102, rowY, 50, 15,
+                I18n.tr("entities.action.add_hostile"), () -> false, IOS_CARD_HOVER, () -> {
             for (EntityType<?> t : allLivingTypes) {
                 if (t.getCategory() == MobCategory.MONSTER) {
                     cfg.setEntitySelected(t, true);
@@ -260,18 +282,19 @@ public class AutoKillScreen extends Screen {
             }
             AutoKillConfig.save();
             init();
-        }).bounds(panelX + panelW - 102, rowY, 50, 15).build());
+        }));
 
-        addRenderableWidget(Button.builder(Component.literal(I18n.tr("entities.action.clear")), b -> {
+        addRenderableWidget(new IOSPillActionButton(panelX + panelW - 50, rowY, 42, 15,
+                I18n.tr("entities.action.clear"), () -> false, IOS_CARD_HOVER, () -> {
             cfg.selectedEntities.clear();
             AutoKillConfig.save();
             init();
-        }).bounds(panelX + panelW - 50, rowY, 42, 15).build());
+        }));
 
         listX = panelX + 8;
-        listY = rowY + 18;
+        listY = rowY + 19;
         listW = panelW - 16;
-        listH = (panelY + panelH - 21) - listY;
+        listH = (panelY + panelH - 24) - listY;
 
         refreshFilteredEntities();
     }
@@ -283,26 +306,26 @@ public class AutoKillScreen extends Screen {
         int col2 = col1 + w + 6;
         int y = startY;
 
-        addToggleSwitch(col1, y, w, I18n.tr("path.auto_follow"), () -> cfg.autoFollow, v -> cfg.autoFollow = v);
-        addCycleWithReset(col2, y, w,
+        addToggleRow(col1, y, w, I18n.tr("path.auto_follow"), () -> cfg.autoFollow, v -> cfg.autoFollow = v);
+        addModeRowWithReset(col2, y, w,
                 () -> I18n.trf("path.engine", cfg.pathfinderMode.getDisplayName()),
                 () -> cfg.pathfinderMode = cfg.pathfinderMode.next(),
                 () -> cfg.pathfinderMode = AutoKillConfig.PathfinderMode.AUTO);
         y += 22;
 
-        addSliderWithReset(col1, y, w, 16.0, 128.0, 64.0, cfg.followRange,
+        addSliderRowWithReset(col1, y, w, 16.0, 128.0, 64.0, () -> cfg.followRange,
                 v -> I18n.trf("path.follow_range", v),
                 v -> cfg.followRange = Math.round(v));
-        addSliderWithReset(col2, y, w, 1.5, 5.0, 2.8, cfg.stopDistance,
+        addSliderRowWithReset(col2, y, w, 1.5, 5.0, 2.8, () -> cfg.stopDistance,
                 v -> I18n.trf("path.stop_distance", v),
                 v -> cfg.stopDistance = Math.round(v * 10.0) / 10.0);
         y += 22;
 
-        addToggleSwitch(col1, y, w, I18n.tr("path.pause_combat"), () -> cfg.pauseOnCombat, v -> cfg.pauseOnCombat = v);
-        addToggleSwitch(col2, y, w, I18n.tr("path.sprint"), () -> cfg.sprint, v -> cfg.sprint = v);
+        addToggleRow(col1, y, w, I18n.tr("path.pause_combat"), () -> cfg.pauseOnCombat, v -> cfg.pauseOnCombat = v);
+        addToggleRow(col2, y, w, I18n.tr("path.sprint"), () -> cfg.sprint, v -> cfg.sprint = v);
         y += 22;
 
-        addToggleSwitch(col1, y, w, I18n.tr("path.show_hud"), () -> cfg.showHud, v -> cfg.showHud = v);
+        addToggleRow(col1, y, w, I18n.tr("path.show_hud"), () -> cfg.showHud, v -> cfg.showHud = v);
     }
 
     private void initKillAuraTab(int startY) {
@@ -312,52 +335,52 @@ public class AutoKillScreen extends Screen {
         int col2 = col1 + w + 6;
         int y = startY;
 
-        addToggleSwitch(col1, y, w, I18n.tr("ka.enable"), () -> cfg.killAuraEnabled, v -> cfg.killAuraEnabled = v);
-        addCycleWithReset(col2, y, w,
+        addToggleRow(col1, y, w, I18n.tr("ka.enable"), () -> cfg.killAuraEnabled, v -> cfg.killAuraEnabled = v);
+        addModeRowWithReset(col2, y, w,
                 () -> I18n.trf("ka.rotation", cfg.rotationMode.getDisplayName()),
                 () -> cfg.rotationMode = cfg.rotationMode.next(),
                 () -> cfg.rotationMode = AutoKillConfig.RotationMode.NONE);
-        y += 20;
+        y += 21;
 
-        addSliderWithReset(col1, y, w, 1.0, 6.0, 4.2, cfg.range,
+        addSliderRowWithReset(col1, y, w, 1.0, 6.0, 4.2, () -> cfg.range,
                 v -> I18n.trf("ka.range", v),
                 v -> cfg.range = Math.round(v * 100.0) / 100.0);
-        addSliderWithReset(col2, y, w, 0.0, 6.0, 3.0, cfg.wallsRange,
+        addSliderRowWithReset(col2, y, w, 0.0, 6.0, 3.0, () -> cfg.wallsRange,
                 v -> I18n.trf("ka.walls_range", v),
                 v -> cfg.wallsRange = Math.round(v * 100.0) / 100.0);
-        y += 20;
+        y += 21;
 
-        addCycleWithReset(col1, y, w,
+        addModeRowWithReset(col1, y, w,
                 () -> I18n.trf("ka.priority", cfg.sortPriority.getDisplayName()),
                 () -> cfg.sortPriority = cfg.sortPriority.next(),
                 () -> cfg.sortPriority = AutoKillConfig.SortPriority.LOWEST_DISTANCE);
-        addSliderWithReset(col2, y, w, 1.0, 10.0, 1.0, cfg.maxTargets,
+        addSliderRowWithReset(col2, y, w, 1.0, 10.0, 1.0, () -> cfg.maxTargets,
                 v -> I18n.trf("ka.max_targets", (int) Math.round(v)),
                 v -> cfg.maxTargets = (int) Math.round(v));
-        y += 20;
+        y += 21;
 
-        addToggleSwitch(col1, y, w, I18n.tr("ka.smart_cooldown"), () -> cfg.smartCooldown, v -> cfg.smartCooldown = v);
-        addSliderWithReset(col2, y, w, 0.0, 40.0, 10.0, cfg.customDelayTicks,
+        addToggleRow(col1, y, w, I18n.tr("ka.smart_cooldown"), () -> cfg.smartCooldown, v -> cfg.smartCooldown = v);
+        addSliderRowWithReset(col2, y, w, 0.0, 40.0, 10.0, () -> cfg.customDelayTicks,
                 v -> I18n.trf("ka.custom_delay", (int) Math.round(v)),
                 v -> cfg.customDelayTicks = (int) Math.round(v));
-        y += 20;
+        y += 21;
 
-        addToggleSwitch(col1, y, w, I18n.tr("ka.auto_switch"), () -> cfg.autoSwitch, v -> cfg.autoSwitch = v);
-        addToggleSwitch(col2, y, w, I18n.tr("ka.swap_back"), () -> cfg.swapBack, v -> cfg.swapBack = v);
-        y += 20;
+        addToggleRow(col1, y, w, I18n.tr("ka.auto_switch"), () -> cfg.autoSwitch, v -> cfg.autoSwitch = v);
+        addToggleRow(col2, y, w, I18n.tr("ka.swap_back"), () -> cfg.swapBack, v -> cfg.swapBack = v);
+        y += 21;
 
-        addCycleWithReset(col1, y, w,
+        addModeRowWithReset(col1, y, w,
                 () -> I18n.trf("ka.shield", cfg.shieldMode.getDisplayName()),
                 () -> cfg.shieldMode = cfg.shieldMode.next(),
                 () -> cfg.shieldMode = AutoKillConfig.ShieldMode.BREAK);
-        addToggleSwitch(col2, y, w, I18n.tr("ka.pause_use"), () -> cfg.pauseOnUse, v -> cfg.pauseOnUse = v);
-        y += 20;
+        addToggleRow(col2, y, w, I18n.tr("ka.pause_use"), () -> cfg.pauseOnUse, v -> cfg.pauseOnUse = v);
+        y += 21;
 
-        addToggleSwitch(col1, y, w, I18n.tr("ka.ignore_tamed"), () -> cfg.ignoreTamed, v -> cfg.ignoreTamed = v);
-        addToggleSwitch(col2, y, w, I18n.tr("ka.ignore_named"), () -> cfg.ignoreNamed, v -> cfg.ignoreNamed = v);
-        y += 20;
+        addToggleRow(col1, y, w, I18n.tr("ka.ignore_tamed"), () -> cfg.ignoreTamed, v -> cfg.ignoreTamed = v);
+        addToggleRow(col2, y, w, I18n.tr("ka.ignore_named"), () -> cfg.ignoreNamed, v -> cfg.ignoreNamed = v);
+        y += 21;
 
-        addToggleSwitch(col1, y, w, I18n.tr("ka.ignore_babies"), () -> cfg.ignoreBabies, v -> cfg.ignoreBabies = v);
+        addToggleRow(col1, y, w, I18n.tr("ka.ignore_babies"), () -> cfg.ignoreBabies, v -> cfg.ignoreBabies = v);
     }
 
     private void initCriticalsTab(int startY) {
@@ -367,81 +390,117 @@ public class AutoKillScreen extends Screen {
         int col2 = col1 + w + 6;
         int y = startY;
 
-        addToggleSwitch(col1, y, w, I18n.tr("crit.enable"), () -> cfg.criticalsEnabled, v -> cfg.criticalsEnabled = v);
-        addCycleWithReset(col2, y, w,
+        addToggleRow(col1, y, w, I18n.tr("crit.enable"), () -> cfg.criticalsEnabled, v -> cfg.criticalsEnabled = v);
+        addModeRowWithReset(col2, y, w,
                 () -> I18n.trf("crit.mode", cfg.criticalsMode.getDisplayName()),
                 () -> cfg.criticalsMode = cfg.criticalsMode.next(),
                 () -> cfg.criticalsMode = AutoKillConfig.CriticalsMode.PACKET);
         y += 22;
 
-        addToggleSwitch(col1, y, w, I18n.tr("crit.only_ka"), () -> cfg.criticalsOnlyWithKillAura,
+        addToggleRow(col1, y, w, I18n.tr("crit.only_ka"), () -> cfg.criticalsOnlyWithKillAura,
                 v -> cfg.criticalsOnlyWithKillAura = v);
     }
 
-    /**
-     * Renders a setting row with a pill toggle switch on the right end:
-     * Gray background when OFF, Green background when ON. No reset button.
-     */
-    private void addToggleSwitch(int x, int y, int w, String label, BooleanSupplier getter, Consumer<Boolean> setter) {
-        addRenderableWidget(new ToggleSwitchWidget(x, y, w, 17, label, getter, setter));
+    private void addToggleRow(int x, int y, int w, String label, BooleanSupplier getter, Consumer<Boolean> setter) {
+        addRenderableWidget(new IOSToggleCard(x, y, w, CTRL_H, label, getter, setter));
     }
 
-    /**
-     * Cycle enum button + compact Reset-to-Default (↺) button on the right.
-     */
-    private void addCycleWithReset(int x, int y, int w, java.util.function.Supplier<String> labelSupplier,
-                                   Runnable onCycle, Runnable onReset) {
-        int resetW = 16;
-        int btnW = w - resetW - 2;
-        Button mainBtn = Button.builder(Component.literal(labelSupplier.get()), btn -> {
+    private void addModeRowWithReset(int x, int y, int w, Supplier<String> labelSupplier,
+                                     Runnable onCycle, Runnable onReset) {
+        int resetW = CTRL_H;
+        int cardW = w - resetW - 3;
+        addRenderableWidget(new IOSModeCard(x, y, cardW, CTRL_H, labelSupplier, () -> {
             onCycle.run();
             AutoKillConfig.save();
-            btn.setMessage(Component.literal(labelSupplier.get()));
-        }).bounds(x, y, btnW, 17).build();
-        addRenderableWidget(mainBtn);
-
-        addRenderableWidget(Button.builder(Component.literal("↺"), btn -> {
+        }));
+        addRenderableWidget(new IOSResetButton(x + cardW + 3, y, resetW, CTRL_H, () -> {
             onReset.run();
             AutoKillConfig.save();
-            mainBtn.setMessage(Component.literal(labelSupplier.get()));
-        }).bounds(x + btnW + 2, y, resetW, 17).build());
+        }));
+    }
+
+    private void addSliderRowWithReset(int x, int y, int w, double min, double max, double defaultVal,
+                                       DoubleSupplier getter, Function<Double, String> formatter, DoubleConsumer setter) {
+        int resetW = CTRL_H;
+        int sliderW = w - resetW - 3;
+        IOSSliderCard slider = new IOSSliderCard(x, y, sliderW, CTRL_H, min, max, getter, formatter, setter);
+        addRenderableWidget(slider);
+        addRenderableWidget(new IOSResetButton(x + sliderW + 3, y, resetW, CTRL_H, () -> {
+            setter.accept(defaultVal);
+            AutoKillConfig.save();
+        }));
+    }
+
+    // === Rounded iOS Drawing Helpers ===
+    private static void fillRounded(GuiGraphics g, int x, int y, int w, int h, int color) {
+        if (w <= 2 || h <= 2) {
+            g.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        g.fill(x + 2, y, x + w - 2, y + h, color);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, color);
+        g.fill(x, y + 2, x + w, y + h - 2, color);
+    }
+
+    private static void fillRoundedSmall(GuiGraphics g, int x, int y, int w, int h, int color) {
+        if (w <= 2 || h <= 2) {
+            g.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        g.fill(x + 1, y, x + w - 1, y + h, color);
+        g.fill(x, y + 1, x + w, y + h - 1, color);
     }
 
     /**
-     * Slider + compact Reset-to-Default (↺) button on the right.
+     * Draws a crisp 9x9 pixel circular-arrow Reset icon centered inside (x, y, w, h).
      */
-    private void addSliderWithReset(int x, int y, int w, double min, double max, double defaultVal, double current,
-                                    Function<Double, String> formatter, Consumer<Double> setter) {
-        int resetW = 16;
-        int sliderW = w - resetW - 2;
-        double norm = Mth.clamp((current - min) / (max - min), 0.0, 1.0);
-        ResettableSlider slider = new ResettableSlider(x, y, sliderW, 17, min, max, norm, formatter, setter);
-        addRenderableWidget(slider);
-
-        addRenderableWidget(Button.builder(Component.literal("↺"), btn -> {
-            setter.accept(defaultVal);
-            AutoKillConfig.save();
-            slider.setToValue(defaultVal);
-        }).bounds(x + sliderW + 2, y, resetW, 17).build());
+    private static void drawResetIcon(GuiGraphics g, int x, int y, int w, int h, int color) {
+        int ox = x + (w - 9) / 2;
+        int oy = y + (h - 9) / 2;
+        // Circular arc (top, right, bottom, bottom-left)
+        g.fill(ox + 3, oy + 1, ox + 7, oy + 2, color);
+        g.fill(ox + 7, oy + 2, ox + 8, oy + 6, color);
+        g.fill(ox + 6, oy + 6, ox + 7, oy + 7, color);
+        g.fill(ox + 2, oy + 7, ox + 6, oy + 8, color);
+        g.fill(ox + 1, oy + 5, ox + 2, oy + 7, color);
+        // Arrowhead pointing counter-clockwise at top-left
+        g.fill(ox + 2, oy + 2, ox + 3, oy + 3, color);
+        g.fill(ox + 1, oy + 1, ox + 2, oy + 4, color);
+        g.fill(ox + 2, oy + 3, ox + 4, oy + 4, color);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Dark cyberpunk panel & neon border
-        g.fill(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, 0xFF7B3FE4);
-        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xE614141C);
-        g.fill(panelX, panelY, panelX + panelW, panelY + 24, 0xFF1E1E2E);
+        // Soft drop shadow behind iOS card
+        fillRounded(g, panelX - 2, panelY - 1, panelW + 4, panelH + 5, 0x44000000);
+        // Subtle 1px translucent iOS outer border + frosted dark background
+        fillRounded(g, panelX - 1, panelY - 1, panelW + 2, panelH + 2, IOS_WINDOW_BORDER);
+        fillRounded(g, panelX, panelY, panelW, panelH, IOS_WINDOW_BG);
 
-        // Header title & Baritone status badge
+        // Top iOS Navigation Bar
+        fillRoundedSmall(g, panelX, panelY, panelW, 25, IOS_HEADER_BG);
+        g.fill(panelX, panelY + 25, panelX + panelW, panelY + 26, IOS_SEPARATOR);
+
+        // Header Title & Status Pill
         String title = I18n.tr("menu.title");
-        g.drawString(this.font, title, panelX + 8, panelY + 8, 0xFFFFFFFF, true);
+        g.drawString(this.font, title, panelX + 10, panelY + 9, IOS_TEXT_PRIMARY, false);
         boolean baritoneReady = BaritoneBridge.isAvailable();
         String status = baritoneReady ? I18n.tr("menu.baritone.ready") : I18n.tr("menu.baritone.builtin");
-        int statusColor = baritoneReady ? 0xFF55FF55 : 0xFF55DDFF;
-        g.drawString(this.font, status, panelX + 12 + this.font.width(title), panelY + 8, statusColor, false);
+        int statusColor = baritoneReady ? IOS_GREEN : IOS_BLUE_HOVER;
+        g.drawString(this.font, status, panelX + 15 + this.font.width(title), panelY + 9, statusColor, false);
 
-        // Globe icon button (language switcher)
+        // Globe icon button (iOS rounded square)
         renderGlobeButton(g, mouseX, mouseY);
+
+        // iOS Segmented Control container background
+        fillRoundedSmall(g, segX, segY, segW, segH, IOS_SEGMENT_BG);
+
+        // Entities search pill background (behind borderless EditBox)
+        if (currentTab == Tab.ENTITIES && searchBox != null) {
+            int sx = panelX + 8;
+            int sy = panelY + 52;
+            fillRoundedSmall(g, sx, sy, panelW - 16, 16, IOS_CARD_BG);
+        }
 
         super.render(g, mouseX, mouseY, partialTick);
 
@@ -453,25 +512,25 @@ public class AutoKillScreen extends Screen {
             renderCriticalsInfo(g);
         }
 
-        // Footer bar: Credit on left + Meteor-style Keybind box on right
-        g.fill(panelX, panelY + panelH - 19, panelX + panelW, panelY + panelH, 0xFF1A1A28);
-        String credit = I18n.tr("menu.credit") + " | 1.21.11";
-        g.drawString(this.font, credit, panelX + 8, panelY + panelH - 13, 0xFF8888AA, false);
-        renderKeybindBox(g, mouseX, mouseY);
+        // Bottom iOS Footer bar
+        g.fill(panelX, panelY + panelH - 22, panelX + panelW, panelY + panelH - 21, IOS_SEPARATOR);
+        String credit = I18n.tr("menu.credit") + "  •  1.21.11";
+        g.drawString(this.font, credit, panelX + 10, panelY + panelH - 14, IOS_TEXT_MUTED, false);
+        renderKeybindFooter(g, mouseX, mouseY);
 
-        // Render language dropdown on top of everything when open
+        // Language dropdown rendered on top of everything
         if (langDropdownOpen) {
             renderLanguageDropdown(g, mouseX, mouseY);
         }
     }
 
-    private void renderKeybindBox(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderKeybindFooter(GuiGraphics g, int mouseX, int mouseY) {
         boolean hovered = !langDropdownOpen && isInside(mouseX, mouseY, bindX, bindY, bindW, bindH);
-        int border = listeningForBind ? 0xFF00E5FF : (hovered ? 0xFFAA77FF : 0xFF444460);
-        int bg = listeningForBind ? 0xFF28284A : 0xFF12121D;
-
-        g.fill(bindX, bindY, bindX + bindW, bindY + bindH, border);
-        g.fill(bindX + 1, bindY + 1, bindX + bindW - 1, bindY + bindH - 1, bg);
+        int bg = listeningForBind ? 0xFF1C3A5E : (hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+        if (listeningForBind) {
+            fillRoundedSmall(g, bindX - 1, bindY - 1, bindW + 2, bindH + 2, IOS_BLUE);
+        }
+        fillRoundedSmall(g, bindX, bindY, bindW, bindH, bg);
 
         String keyText;
         if (listeningForBind) {
@@ -481,9 +540,15 @@ public class AutoKillScreen extends Screen {
             keyText = code > 0 ? getKeyDisplayName(code) : I18n.tr("menu.bind.none");
         }
         String fullText = I18n.tr("menu.bind") + ": " + keyText;
-        int color = listeningForBind ? 0xFF00E5FF : (AutoKillConfig.get().toggleKeyCode > 0 ? 0xFF55FF55 : 0xFFCCCCCC);
+        int color = listeningForBind ? IOS_BLUE_HOVER
+                : (AutoKillConfig.get().toggleKeyCode > 0 ? IOS_GREEN : IOS_TEXT_SECONDARY);
         int tx = bindX + (bindW - this.font.width(fullText)) / 2;
-        g.drawString(this.font, fullText, tx, bindY + 3, color, false);
+        g.drawString(this.font, fullText, tx, bindY + 4, color, false);
+
+        // Matching Reset button right next to Keybind box
+        boolean resetHovered = !langDropdownOpen && isInside(mouseX, mouseY, bindResetX, bindResetY, bindResetSize, bindResetSize);
+        fillRoundedSmall(g, bindResetX, bindResetY, bindResetSize, bindResetSize, resetHovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+        drawResetIcon(g, bindResetX, bindResetY, bindResetSize, bindResetSize, resetHovered ? IOS_BLUE_HOVER : IOS_TEXT_SECONDARY);
     }
 
     private String getKeyDisplayName(int keyCode) {
@@ -498,17 +563,17 @@ public class AutoKillScreen extends Screen {
 
     private void renderGlobeButton(GuiGraphics g, int mouseX, int mouseY) {
         boolean hovered = isInside(mouseX, mouseY, globeX, globeY, GLOBE_SIZE, GLOBE_SIZE);
-        int border = (langDropdownOpen || hovered) ? 0xFF00E5FF : 0xFF7B3FE4;
-        int bg = (langDropdownOpen || hovered) ? 0xFF2B2B44 : 0xFF1A1A28;
-
-        g.fill(globeX, globeY, globeX + GLOBE_SIZE, globeY + GLOBE_SIZE, border);
-        g.fill(globeX + 1, globeY + 1, globeX + GLOBE_SIZE - 1, globeY + GLOBE_SIZE - 1, bg);
+        int bg = (langDropdownOpen || hovered) ? IOS_CARD_HOVER : IOS_CARD_BG;
+        if (langDropdownOpen) {
+            fillRoundedSmall(g, globeX - 1, globeY - 1, GLOBE_SIZE + 2, GLOBE_SIZE + 2, IOS_BLUE);
+        }
+        fillRoundedSmall(g, globeX, globeY, GLOBE_SIZE, GLOBE_SIZE, bg);
 
         int ox = globeX + 3;
         int oy = globeY + 3;
-        int ocean = 0xFF1E88E5;
-        int land = 0xFF43D166;
-        int grid = 0xFF80D8FF;
+        int ocean = 0xFF0A84FF;
+        int land = 0xFF34C759;
+        int grid = 0xFF64D2FF;
 
         g.fill(ox + 3, oy + 0, ox + 9, oy + 12, ocean);
         g.fill(ox + 1, oy + 1, ox + 11, oy + 11, ocean);
@@ -525,11 +590,12 @@ public class AutoKillScreen extends Screen {
     }
 
     private void renderLanguageDropdown(GuiGraphics g, int mouseX, int mouseY) {
-        g.fill(dropX - 1, dropY - 1, dropX + dropW + 1, dropY + dropH + 1, 0xFF00E5FF);
-        g.fill(dropX, dropY, dropX + dropW, dropY + dropH, 0xF5141422);
+        fillRounded(g, dropX - 2, dropY - 1, dropW + 4, dropH + 4, 0x55000000);
+        fillRounded(g, dropX - 1, dropY - 1, dropW + 2, dropH + 2, IOS_WINDOW_BORDER);
+        fillRounded(g, dropX, dropY, dropW, dropH, 0xF5242426);
 
-        g.fill(dropX, dropY, dropX + dropW, dropY + 16, 0xFF222238);
-        g.drawString(this.font, I18n.tr("menu.language.title"), dropX + 6, dropY + 4, 0xFF00E5FF, true);
+        g.drawString(this.font, I18n.tr("menu.language.title"), dropX + 7, dropY + 4, IOS_TEXT_SECONDARY, false);
+        g.fill(dropX + 4, dropY + 15, dropX + dropW - 4, dropY + 16, IOS_SEPARATOR);
 
         String currentCode = I18n.getCurrentCode();
         int rowStart = dropY + 17;
@@ -540,20 +606,19 @@ public class AutoKillScreen extends Screen {
             boolean active = lang.code().equals(currentCode);
             boolean hovered = isInside(mouseX, mouseY, dropX, ry, dropW, LANG_ROW_H);
 
-            int rowBg = active ? 0x993B1F6E : (hovered ? 0x55FFFFFF : 0x00000000);
-            if (rowBg != 0) {
-                g.fill(dropX + 1, ry, dropX + dropW - 1, ry + LANG_ROW_H, rowBg);
+            if (active || hovered) {
+                fillRoundedSmall(g, dropX + 3, ry, dropW - 6, LANG_ROW_H, active ? 0xFF1C3A5E : IOS_CARD_HOVER);
             }
 
             String prefix = active ? "✓ " : "  ";
-            int textColor = active ? 0xFF55FF55 : (hovered ? 0xFFFFFFFF : 0xFFCCCCCC);
-            g.drawString(this.font, prefix + lang.nativeName(), dropX + 5, ry + 3, textColor, false);
+            int textColor = active ? IOS_BLUE_HOVER : (hovered ? IOS_TEXT_PRIMARY : IOS_TEXT_SECONDARY);
+            g.drawString(this.font, prefix + lang.nativeName(), dropX + 6, ry + 3, textColor, false);
         }
     }
 
     private void renderEntityList(GuiGraphics g, int mouseX, int mouseY) {
-        g.fill(listX, listY, listX + listW, listY + listH, 0xCC0D0D14);
-        g.enableScissor(listX, listY, listX + listW - SCROLLBAR_W - 1, listY + listH);
+        fillRoundedSmall(g, listX, listY, listW, listH, 0xCC161618);
+        g.enableScissor(listX + 1, listY + 1, listX + listW - SCROLLBAR_W - 2, listY + listH - 1);
 
         AutoKillConfig cfg = AutoKillConfig.get();
         int totalHeight = filteredTypes.size() * ROW_HEIGHT;
@@ -568,29 +633,32 @@ public class AutoKillScreen extends Screen {
                     && mouseY >= Math.max(listY, ry) && mouseY < Math.min(listY + listH, ry + ROW_HEIGHT);
             boolean selected = cfg.isEntitySelected(type);
 
-            int bg = selected ? 0x663B1F6E : (hovered ? 0x44FFFFFF : (i % 2 == 0 ? 0x22000000 : 0x11000000));
-            g.fill(listX + 1, ry, listX + listW - SCROLLBAR_W - 2, ry + ROW_HEIGHT - 1, bg);
+            int bg = selected ? 0xFF233044 : (hovered ? IOS_CARD_BG : 0x00000000);
+            if (bg != 0) {
+                fillRoundedSmall(g, listX + 2, ry + 1, listW - SCROLLBAR_W - 5, ROW_HEIGHT - 2, bg);
+            }
 
-            int cbX = listX + 5;
+            // iOS circular checkmark indicator
+            int cbX = listX + 6;
             int cbY = ry + 3;
-            g.fill(cbX, cbY, cbX + 10, cbY + 10, selected ? 0xFF2ECC71 : 0xFF3A3A4A);
+            fillRoundedSmall(g, cbX, cbY, 10, 10, selected ? IOS_GREEN : IOS_GRAY_OFF);
             if (selected) {
                 g.drawString(this.font, "v", cbX + 2, cbY + 1, 0xFFFFFFFF, false);
             }
 
             String name = type.getDescription().getString();
             Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
-            g.drawString(this.font, name, cbX + 14, ry + 4, selected ? 0xFFFFFFFF : 0xFFCCCCCC, false);
+            g.drawString(this.font, name, cbX + 14, ry + 4, selected ? IOS_TEXT_PRIMARY : IOS_TEXT_SECONDARY, false);
 
             int idX = cbX + 14 + this.font.width(name) + 4;
-            if (idX < listX + listW - 120) {
-                g.drawString(this.font, "(" + id.getPath() + ")", idX, ry + 4, 0xFF777788, false);
+            if (idX < listX + listW - 122) {
+                g.drawString(this.font, "(" + id.getPath() + ")", idX, ry + 4, IOS_TEXT_MUTED, false);
             }
 
             int nearby = nearbyCounts.getOrDefault(type, 0);
             if (nearby > 0) {
                 String cntStr = I18n.trf("entities.nearby", nearby);
-                g.drawString(this.font, cntStr, listX + listW - 112, ry + 4, 0xFFFFDD55, false);
+                g.drawString(this.font, cntStr, listX + listW - 112, ry + 4, IOS_YELLOW, false);
             }
 
             String catTag = getCategoryLabel(type);
@@ -600,17 +668,17 @@ public class AutoKillScreen extends Screen {
 
         g.disableScissor();
 
-        // Clickable & draggable scrollbar
+        // Sleek iOS clickable & draggable scrollbar
         if (totalHeight > listH) {
-            int trackX = listX + listW - SCROLLBAR_W;
+            int trackX = listX + listW - SCROLLBAR_W - 1;
             int barH = Math.max(18, (int) ((double) listH * listH / totalHeight));
             int maxScroll = totalHeight - listH;
-            int barY = listY + (int) ((scrollOffset / maxScroll) * (listH - barH));
+            int barY = listY + 1 + (int) ((scrollOffset / maxScroll) * (listH - barH - 2));
 
-            boolean barHovered = isInside(mouseX, mouseY, trackX, listY, SCROLLBAR_W, listH);
-            g.fill(trackX, listY, trackX + SCROLLBAR_W, listY + listH, 0x77222233);
-            int thumbColor = (draggingScrollbar || barHovered) ? 0xFF00E5FF : 0xFF7B3FE4;
-            g.fill(trackX + 1, barY, trackX + SCROLLBAR_W - 1, barY + barH, thumbColor);
+            boolean barHovered = isInside(mouseX, mouseY, trackX - 1, listY, SCROLLBAR_W + 2, listH);
+            fillRoundedSmall(g, trackX, listY + 1, SCROLLBAR_W, listH - 2, 0x552C2C2E);
+            int thumbColor = (draggingScrollbar || barHovered) ? IOS_BLUE_HOVER : 0xFF636366;
+            fillRoundedSmall(g, trackX + 1, barY, SCROLLBAR_W - 2, barH, thumbColor);
         }
     }
 
@@ -628,22 +696,22 @@ public class AutoKillScreen extends Screen {
     }
 
     private void renderPathfindingInfo(GuiGraphics g) {
-        int y = panelY + 140;
-        int h = (panelY + panelH - 23) - y;
+        int y = panelY + 144;
+        int h = (panelY + panelH - 26) - y;
         if (h < 34) return;
-        g.fill(panelX + 8, y, panelX + panelW - 8, y + h, 0x660D0D14);
-        g.drawString(this.font, I18n.tr("path.notes.title"), panelX + 14, y + 6, 0xFFAA88FF, true);
-        g.drawString(this.font, I18n.tr("path.notes.line1"), panelX + 14, y + 18, 0xFFCCCCCC, false);
-        g.drawString(this.font, I18n.tr("path.notes.line3"), panelX + 14, y + 30, 0xFFCCCCCC, false);
+        fillRoundedSmall(g, panelX + 8, y, panelW - 16, h, IOS_CARD_BG);
+        g.drawString(this.font, I18n.tr("path.notes.title"), panelX + 14, y + 6, IOS_BLUE_HOVER, false);
+        g.drawString(this.font, I18n.tr("path.notes.line1"), panelX + 14, y + 18, IOS_TEXT_SECONDARY, false);
+        g.drawString(this.font, I18n.tr("path.notes.line3"), panelX + 14, y + 30, IOS_TEXT_SECONDARY, false);
     }
 
     private void renderCriticalsInfo(GuiGraphics g) {
         AutoKillConfig cfg = AutoKillConfig.get();
-        int y = panelY + 98;
-        g.fill(panelX + 8, y, panelX + panelW - 8, y + 54, 0x660D0D14);
-        g.drawString(this.font, I18n.trf("crit.selected", cfg.criticalsMode.getDisplayName()), panelX + 14, y + 7, 0xFFAA88FF, true);
-        g.drawString(this.font, cfg.criticalsMode.getDescription(), panelX + 14, y + 21, 0xFFFFFFFF, false);
-        g.drawString(this.font, I18n.tr("crit.ref"), panelX + 14, y + 36, 0xFF888899, false);
+        int y = panelY + 102;
+        fillRoundedSmall(g, panelX + 8, y, panelW - 16, 52, IOS_CARD_BG);
+        g.drawString(this.font, I18n.trf("crit.selected", cfg.criticalsMode.getDisplayName()), panelX + 14, y + 7, IOS_BLUE_HOVER, false);
+        g.drawString(this.font, cfg.criticalsMode.getDescription(), panelX + 14, y + 20, IOS_TEXT_PRIMARY, false);
+        g.drawString(this.font, I18n.tr("crit.ref"), panelX + 14, y + 35, IOS_TEXT_MUTED, false);
     }
 
     private String getCategoryLabel(EntityType<?> type) {
@@ -656,11 +724,11 @@ public class AutoKillScreen extends Screen {
     }
 
     private int getCategoryColor(EntityType<?> type) {
-        if (type == EntityType.PLAYER) return 0xFF55FFFF;
+        if (type == EntityType.PLAYER) return IOS_BLUE_HOVER;
         return switch (type.getCategory()) {
-            case MONSTER -> 0xFFFF5555;
-            case CREATURE, WATER_CREATURE, AXOLOTLS, UNDERGROUND_WATER_CREATURE, WATER_AMBIENT, AMBIENT -> 0xFF55FF55;
-            default -> 0xFFAAAAAA;
+            case MONSTER -> IOS_RED;
+            case CREATURE, WATER_CREATURE, AXOLOTLS, UNDERGROUND_WATER_CREATURE, WATER_AMBIENT, AMBIENT -> IOS_GREEN;
+            default -> IOS_TEXT_MUTED;
         };
     }
 
@@ -674,7 +742,7 @@ public class AutoKillScreen extends Screen {
         double mouseY = event.y();
 
         if (event.button() == 0) {
-            // 1. Toggle globe dropdown
+            // 1. Globe dropdown toggle
             if (isInside(mouseX, mouseY, globeX, globeY, GLOBE_SIZE, GLOBE_SIZE)) {
                 langDropdownOpen = !langDropdownOpen;
                 listeningForBind = false;
@@ -698,7 +766,15 @@ public class AutoKillScreen extends Screen {
                 }
             }
 
-            // 3. Meteor-style Keybind box click
+            // 3. Keybind Reset button
+            if (isInside(mouseX, mouseY, bindResetX, bindResetY, bindResetSize, bindResetSize)) {
+                AutoKillConfig.get().toggleKeyCode = -1;
+                AutoKillConfig.save();
+                listeningForBind = false;
+                return true;
+            }
+
+            // 4. Keybind box click
             if (isInside(mouseX, mouseY, bindX, bindY, bindW, bindH)) {
                 listeningForBind = !listeningForBind;
                 if (searchBox != null) searchBox.setFocused(false);
@@ -707,17 +783,17 @@ public class AutoKillScreen extends Screen {
                 listeningForBind = false;
             }
 
-            // 4. Entities tab: Scrollbar click/drag OR entity row click
+            // 5. Entities tab: scrollbar click/drag OR entity selection
             if (currentTab == Tab.ENTITIES) {
-                int trackX = listX + listW - SCROLLBAR_W;
+                int trackX = listX + listW - SCROLLBAR_W - 2;
                 if (filteredTypes.size() * ROW_HEIGHT > listH
-                        && isInside(mouseX, mouseY, trackX, listY, SCROLLBAR_W, listH)) {
+                        && isInside(mouseX, mouseY, trackX, listY, SCROLLBAR_W + 3, listH)) {
                     draggingScrollbar = true;
                     updateScrollFromMouseY(mouseY);
                     return true;
                 }
 
-                if (mouseX >= listX && mouseX < trackX - 1 && mouseY >= listY && mouseY <= listY + listH) {
+                if (mouseX >= listX && mouseX < trackX && mouseY >= listY && mouseY <= listY + listH) {
                     int index = (int) ((mouseY - listY + scrollOffset) / ROW_HEIGHT);
                     if (index >= 0 && index < filteredTypes.size()) {
                         EntityType<?> clicked = filteredTypes.get(index);
@@ -790,18 +866,126 @@ public class AutoKillScreen extends Screen {
         return false;
     }
 
-    /**
-     * Custom pill toggle switch widget: label on the left, sliding toggle pill on the right.
-     * Gray background when OFF, green background when ON.
-     */
-    private class ToggleSwitchWidget extends AbstractWidget {
+    // =========================================================================
+    // Unified iOS Dark Mode Custom Widgets (zero vanilla stone button textures!)
+    // =========================================================================
+
+    /** Master ON/OFF pill button in header (no toggle switch, pure iOS pill style). */
+    private class IOSMasterButton extends AbstractWidget {
+        private final BooleanSupplier enabledSupplier;
+        private final Runnable onPress;
+
+        IOSMasterButton(int x, int y, int w, int h, BooleanSupplier enabledSupplier, Runnable onPress) {
+            super(x, y, w, h, Component.empty());
+            this.enabledSupplier = enabledSupplier;
+            this.onPress = onPress;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean on = enabledSupplier.getAsBoolean();
+            boolean hovered = !langDropdownOpen && this.isHovered();
+            int bg = on ? (hovered ? 0xFF3FD665 : IOS_GREEN) : (hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+            fillRoundedSmall(g, getX(), getY(), width, height, bg);
+
+            String text = on ? I18n.tr("menu.master.on") : I18n.tr("menu.master.off");
+            int textColor = on ? 0xFFFFFFFF : IOS_TEXT_SECONDARY;
+            int tx = getX() + (width - AutoKillScreen.this.font.width(text)) / 2;
+            g.drawString(AutoKillScreen.this.font, text, tx, getY() + (height - 8) / 2, textColor, false);
+        }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (langDropdownOpen) return;
+            onPress.run();
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
+    }
+
+    /** iOS Segmented Control tab item. */
+    private class IOSSegmentButton extends AbstractWidget {
+        private final String label;
+        private final BooleanSupplier selectedSupplier;
+        private final Runnable onPress;
+
+        IOSSegmentButton(int x, int y, int w, int h, String label, BooleanSupplier selectedSupplier, Runnable onPress) {
+            super(x, y, w, h, Component.literal(label));
+            this.label = label;
+            this.selectedSupplier = selectedSupplier;
+            this.onPress = onPress;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean selected = selectedSupplier.getAsBoolean();
+            boolean hovered = !langDropdownOpen && this.isHovered();
+            if (selected) {
+                fillRoundedSmall(g, getX(), getY(), width, height, IOS_SEGMENT_ACTIVE);
+            } else if (hovered) {
+                fillRoundedSmall(g, getX(), getY(), width, height, 0xFF323236);
+            }
+            int color = selected ? IOS_TEXT_PRIMARY : IOS_TEXT_SECONDARY;
+            int tx = getX() + (width - AutoKillScreen.this.font.width(label)) / 2;
+            g.drawString(AutoKillScreen.this.font, label, tx, getY() + (height - 8) / 2, color, false);
+        }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (langDropdownOpen) return;
+            onPress.run();
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
+    }
+
+    /** iOS Pill filter/action button used in Entities tab. */
+    private class IOSPillActionButton extends AbstractWidget {
+        private final String label;
+        private final BooleanSupplier activeSupplier;
+        private final int activeColor;
+        private final Runnable onPress;
+
+        IOSPillActionButton(int x, int y, int w, int h, String label,
+                            BooleanSupplier activeSupplier, int activeColor, Runnable onPress) {
+            super(x, y, w, h, Component.literal(label));
+            this.label = label;
+            this.activeSupplier = activeSupplier;
+            this.activeColor = activeColor;
+            this.onPress = onPress;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean active = activeSupplier.getAsBoolean();
+            boolean hovered = !langDropdownOpen && this.isHovered();
+            int bg = active ? activeColor : (hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+            fillRoundedSmall(g, getX(), getY(), width, height, bg);
+            int color = active ? 0xFFFFFFFF : IOS_TEXT_SECONDARY;
+            int tx = getX() + (width - AutoKillScreen.this.font.width(label)) / 2;
+            g.drawString(AutoKillScreen.this.font, label, tx, getY() + (height - 8) / 2, color, false);
+        }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (langDropdownOpen) return;
+            onPress.run();
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
+    }
+
+    /** Unified iOS Toggle Row: rounded card + gray/green iOS pill switch on the right. */
+    private class IOSToggleCard extends AbstractWidget {
         private final String label;
         private final BooleanSupplier getter;
         private final Consumer<Boolean> setter;
 
-        ToggleSwitchWidget(int x, int y, int width, int height, String label,
-                           BooleanSupplier getter, Consumer<Boolean> setter) {
-            super(x, y, width, height, Component.literal(label));
+        IOSToggleCard(int x, int y, int w, int h, String label, BooleanSupplier getter, Consumer<Boolean> setter) {
+            super(x, y, w, h, Component.literal(label));
             this.label = label;
             this.getter = getter;
             this.setter = setter;
@@ -812,78 +996,172 @@ public class AutoKillScreen extends Screen {
             boolean on = getter.getAsBoolean();
             boolean hovered = !langDropdownOpen && this.isHovered();
 
-            int rowBg = hovered ? 0xFF28283E : 0xFF1D1D2D;
-            int border = hovered ? 0xFF7B3FE4 : 0xFF32324A;
-            g.fill(getX(), getY(), getX() + width, getY() + height, border);
-            g.fill(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1, rowBg);
+            fillRoundedSmall(g, getX(), getY(), width, height, hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+            g.drawString(AutoKillScreen.this.font, label, getX() + 6, getY() + (height - 8) / 2, IOS_TEXT_PRIMARY, false);
 
-            // Label on left (clipped nicely before toggle pill)
+            // iOS pill switch (24x12)
             int pillW = 24;
-            int pillH = 11;
-            int pillX = getX() + width - pillW - 4;
+            int pillH = 12;
+            int pillX = getX() + width - pillW - 5;
             int pillY = getY() + (height - pillH) / 2;
+            fillRounded(g, pillX, pillY, pillW, pillH, on ? IOS_GREEN : IOS_GRAY_OFF);
 
-            g.drawString(AutoKillScreen.this.font, label, getX() + 5, getY() + (height - 8) / 2, 0xFFEAEAEA, false);
-
-            // Toggle pill track: Gray when OFF, Green when ON
-            int trackColor = on ? 0xFF2ECC71 : 0xFF5A5A6E;
-            g.fill(pillX + 1, pillY, pillX + pillW - 1, pillY + pillH, trackColor);
-            g.fill(pillX, pillY + 1, pillX + pillW, pillY + pillH - 1, trackColor);
-
-            // White sliding knob (right when ON, left when OFF)
-            int knobSize = 9;
+            // Rounded white knob (10x10)
+            int knobSize = 10;
             int knobX = on ? (pillX + pillW - knobSize - 1) : (pillX + 1);
             int knobY = pillY + 1;
-            g.fill(knobX, knobY, knobX + knobSize, knobY + knobSize, 0xFFFFFFFF);
+            fillRoundedSmall(g, knobX, knobY, knobSize, knobSize, 0xFFFFFFFF);
         }
 
         @Override
         public void onClick(MouseButtonEvent event, boolean doubleClick) {
             if (langDropdownOpen) return;
-            boolean next = !getter.getAsBoolean();
-            setter.accept(next);
+            setter.accept(!getter.getAsBoolean());
             AutoKillConfig.save();
         }
 
         @Override
-        protected void updateWidgetNarration(NarrationElementOutput output) {
-        }
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
     }
 
-    /**
-     * Slider supporting programmatic reset to default value.
-     */
-    private static class ResettableSlider extends AbstractSliderButton {
+    /** Unified iOS Mode Selector Card: same rounded card style with iOS Blue value text. */
+    private class IOSModeCard extends AbstractWidget {
+        private final Supplier<String> labelSupplier;
+        private final Runnable onCycle;
+
+        IOSModeCard(int x, int y, int w, int h, Supplier<String> labelSupplier, Runnable onCycle) {
+            super(x, y, w, h, Component.empty());
+            this.labelSupplier = labelSupplier;
+            this.onCycle = onCycle;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean hovered = !langDropdownOpen && this.isHovered();
+            fillRoundedSmall(g, getX(), getY(), width, height, hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+
+            String full = labelSupplier.get();
+            int colon = full.indexOf(':');
+            if (colon > 0 && colon < full.length() - 1) {
+                String left = full.substring(0, colon);
+                String right = full.substring(colon + 1).trim();
+                g.drawString(AutoKillScreen.this.font, left, getX() + 6, getY() + (height - 8) / 2, IOS_TEXT_PRIMARY, false);
+                int rw = AutoKillScreen.this.font.width(right);
+                g.drawString(AutoKillScreen.this.font, right, getX() + width - rw - 6, getY() + (height - 8) / 2, IOS_BLUE_HOVER, false);
+            } else {
+                g.drawString(AutoKillScreen.this.font, full, getX() + 6, getY() + (height - 8) / 2, IOS_TEXT_PRIMARY, false);
+            }
+        }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (langDropdownOpen) return;
+            onCycle.run();
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
+    }
+
+    /** Unified iOS Slider Card: same rounded card style + smooth iOS Blue fill track. */
+    private class IOSSliderCard extends AbstractWidget {
         private final double min;
         private final double max;
+        private final DoubleSupplier getter;
         private final Function<Double, String> formatter;
-        private final Consumer<Double> setter;
+        private final DoubleConsumer setter;
+        private boolean dragging = false;
 
-        ResettableSlider(int x, int y, int width, int height, double min, double max, double norm,
-                         Function<Double, String> formatter, Consumer<Double> setter) {
-            super(x, y, width, height, Component.literal(formatter.apply(min + norm * (max - min))), norm);
+        IOSSliderCard(int x, int y, int w, int h, double min, double max,
+                      DoubleSupplier getter, Function<Double, String> formatter, DoubleConsumer setter) {
+            super(x, y, w, h, Component.empty());
             this.min = min;
             this.max = max;
+            this.getter = getter;
             this.formatter = formatter;
             this.setter = setter;
         }
 
-        void setToValue(double val) {
-            this.value = Mth.clamp((val - min) / (max - min), 0.0, 1.0);
-            updateMessage();
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean hovered = !langDropdownOpen && (this.isHovered() || dragging);
+            fillRoundedSmall(g, getX(), getY(), width, height, hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+
+            double cur = Mth.clamp(getter.getAsDouble(), min, max);
+            double norm = (max > min) ? ((cur - min) / (max - min)) : 0.0;
+
+            // Subtle iOS Blue translucent progress fill + crisp bottom track bar
+            int fillW = Math.max(0, (int) Math.round((width - 2) * norm));
+            if (fillW > 2) {
+                fillRoundedSmall(g, getX() + 1, getY() + 1, fillW, height - 2, 0x330A84FF);
+            }
+            int trackY = getY() + height - 3;
+            g.fill(getX() + 4, trackY, getX() + width - 4, trackY + 2, 0xFF48484A);
+            int barW = Math.max(0, (int) Math.round((width - 8) * norm));
+            if (barW > 0) {
+                g.fill(getX() + 4, trackY, getX() + 4 + barW, trackY + 2, IOS_BLUE);
+            }
+            // Small white knob on track
+            int knobX = getX() + 4 + barW - 2;
+            g.fill(knobX, trackY - 1, knobX + 4, trackY + 3, 0xFFFFFFFF);
+
+            String text = formatter.apply(cur);
+            g.drawString(AutoKillScreen.this.font, text, getX() + 6, getY() + 4, IOS_TEXT_PRIMARY, false);
         }
 
-        @Override
-        protected void updateMessage() {
-            double val = min + this.value * (max - min);
-            setMessage(Component.literal(formatter.apply(val)));
-        }
-
-        @Override
-        protected void applyValue() {
-            double val = min + this.value * (max - min);
+        private void applyMouseX(double mouseX) {
+            double norm = Mth.clamp((mouseX - (getX() + 4)) / Math.max(1.0, width - 8), 0.0, 1.0);
+            double val = min + norm * (max - min);
             setter.accept(val);
             AutoKillConfig.save();
         }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (langDropdownOpen) return;
+            dragging = true;
+            applyMouseX(event.x());
+        }
+
+        @Override
+        protected void onDrag(MouseButtonEvent event, double dragX, double dragY) {
+            if (langDropdownOpen) return;
+            dragging = true;
+            applyMouseX(event.x());
+        }
+
+        @Override
+        public void onRelease(MouseButtonEvent event) {
+            dragging = false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
+    }
+
+    /** Unified iOS Reset Button with crisp custom 9x9 circular-arrow icon. */
+    private class IOSResetButton extends AbstractWidget {
+        private final Runnable onReset;
+
+        IOSResetButton(int x, int y, int w, int h, Runnable onReset) {
+            super(x, y, w, h, Component.empty());
+            this.onReset = onReset;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean hovered = !langDropdownOpen && this.isHovered();
+            fillRoundedSmall(g, getX(), getY(), width, height, hovered ? IOS_CARD_HOVER : IOS_CARD_BG);
+            drawResetIcon(g, getX(), getY(), width, height, hovered ? IOS_BLUE_HOVER : IOS_TEXT_SECONDARY);
+        }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (langDropdownOpen) return;
+            onReset.run();
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
     }
 }
