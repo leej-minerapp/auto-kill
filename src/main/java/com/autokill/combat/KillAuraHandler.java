@@ -3,15 +3,19 @@ package com.autokill.combat;
 import com.autokill.config.AutoKillConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 import java.util.Collections;
 import java.util.List;
@@ -75,9 +79,9 @@ public class KillAuraHandler {
             }
         }
 
-        // Rotation: Always mode
+        // Rotation: Always mode (silent server packet only, never locks camera)
         if (cfg.rotationMode == AutoKillConfig.RotationMode.ALWAYS) {
-            applyRotation(mc, player, primary, cfg.silentRotation);
+            applyRotation(mc, player, primary);
         }
 
         // Delay check
@@ -92,7 +96,7 @@ public class KillAuraHandler {
             }
 
             if (cfg.rotationMode == AutoKillConfig.RotationMode.ON_HIT) {
-                applyRotation(mc, player, target, cfg.silentRotation);
+                applyRotation(mc, player, target);
             }
 
             boolean deferred = criticals.prepareKillAuraCrit(mc, target);
@@ -110,7 +114,7 @@ public class KillAuraHandler {
      * Never locks or moves the player's client camera.
      * When rotation is enabled, only sends a silent server-side rotation packet.
      */
-    private void applyRotation(Minecraft mc, LocalPlayer player, LivingEntity target, boolean silent) {
+    private void applyRotation(Minecraft mc, LocalPlayer player, LivingEntity target) {
         if (mc.getConnection() == null) return;
         float[] rot = TargetSelector.getRotationsTo(player, target);
         mc.getConnection().send(new ServerboundMovePlayerPacket.Rot(
@@ -150,15 +154,30 @@ public class KillAuraHandler {
         boolean isMace = stack.getItem() instanceof MaceItem;
         boolean isTrident = stack.getItem() instanceof TridentItem;
 
+        double dmg = getAttackDamage(stack);
+
         if (preferAxe) {
-            return isAxe ? 100.0 : -1.0;
+            return isAxe ? (100.0 + dmg) : -1.0;
         }
 
-        if (isSword) return 80.0;
-        if (isAxe) return 60.0;
-        if (isMace) return 70.0;
-        if (isTrident) return 50.0;
+        if (isSword) return 80.0 + dmg;
+        if (isMace) return 70.0 + dmg;
+        if (isAxe) return 60.0 + dmg;
+        if (isTrident) return 50.0 + dmg;
         return -1.0;
+    }
+
+    private double getAttackDamage(ItemStack stack) {
+        ItemAttributeModifiers mods = stack.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        if (mods == null) return 0.0;
+        double bonus = 0.0;
+        for (ItemAttributeModifiers.Entry entry : mods.modifiers()) {
+            if (entry.attribute().equals(Attributes.ATTACK_DAMAGE)
+                    && entry.slot().test(net.minecraft.world.entity.EquipmentSlot.MAINHAND)) {
+                bonus += entry.modifier().amount();
+            }
+        }
+        return bonus;
     }
 
     public void stopAttacking(LocalPlayer player) {

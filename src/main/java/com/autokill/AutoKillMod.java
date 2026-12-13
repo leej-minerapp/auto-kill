@@ -27,6 +27,7 @@ public class AutoKillMod implements ClientModInitializer {
 
     private static KeyMapping openMenuKey;
     private static KeyMapping toggleKey;
+    private static boolean customToggleKeyDown = false;
 
     private static final CriticalsHandler criticalsHandler = new CriticalsHandler();
     private static final KillAuraHandler killAuraHandler = new KillAuraHandler(criticalsHandler);
@@ -86,18 +87,19 @@ public class AutoKillMod implements ClientModInitializer {
         }
 
         while (toggleKey.consumeClick()) {
-            AutoKillConfig cfg = AutoKillConfig.get();
-            cfg.enabled = !cfg.enabled;
-            AutoKillConfig.save();
-            if (!cfg.enabled) {
-                stopAll(mc);
+            toggleMod(mc);
+        }
+
+        // Meteor-style custom toggle keybind (works directly in-game without opening menu)
+        AutoKillConfig cfg = AutoKillConfig.get();
+        if (cfg.toggleKeyCode > 0 && mc.screen == null && mc.player != null) {
+            boolean down = GLFW.glfwGetKey(mc.getWindow().handle(), cfg.toggleKeyCode) == GLFW.GLFW_PRESS;
+            if (down && !customToggleKeyDown) {
+                toggleMod(mc);
             }
-            if (mc.player != null) {
-                mc.player.displayClientMessage(
-                        Component.literal(cfg.enabled ? I18n.tr("chat.toggle.on") : I18n.tr("chat.toggle.off")),
-                        true
-                );
-            }
+            customToggleKeyDown = down;
+        } else {
+            customToggleKeyDown = false;
         }
 
         if (mc.player == null || mc.level == null) {
@@ -108,6 +110,21 @@ public class AutoKillMod implements ClientModInitializer {
         criticalsHandler.tick(mc);
         killAuraHandler.tick(mc);
         pathingController.tick(mc, killAuraHandler.isAttacking());
+    }
+
+    private void toggleMod(Minecraft mc) {
+        AutoKillConfig cfg = AutoKillConfig.get();
+        cfg.enabled = !cfg.enabled;
+        AutoKillConfig.save();
+        if (!cfg.enabled) {
+            stopAll(mc);
+        }
+        if (mc.player != null) {
+            mc.player.displayClientMessage(
+                    Component.literal(cfg.enabled ? I18n.tr("chat.toggle.on") : I18n.tr("chat.toggle.off")),
+                    true
+            );
+        }
     }
 
     public static void stopAll(Minecraft mc) {

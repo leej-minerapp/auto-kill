@@ -20,10 +20,11 @@ public class AutoKillConfig {
 
     private static AutoKillConfig instance;
 
-    // Master switch & UI language (default: English)
+    // Master switch, UI language (default: English), and Meteor-style toggle keybind (-1 = None)
     public boolean enabled = false;
     public boolean showHud = true;
     public String language = "en";
+    public int toggleKeyCode = -1;
 
     // Selected entities (stored as registry IDs, e.g. "minecraft:zombie")
     public Set<String> selectedEntities = new LinkedHashSet<>();
@@ -41,7 +42,6 @@ public class AutoKillConfig {
     public double range = 4.2;
     public double wallsRange = 3.0;
     public RotationMode rotationMode = RotationMode.NONE;
-    public boolean silentRotation = true;
     public SortPriority sortPriority = SortPriority.LOWEST_DISTANCE;
     public int maxTargets = 1;
     public boolean smartCooldown = true;
