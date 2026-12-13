@@ -95,15 +95,15 @@ public class AutoKillScreen extends Screen {
     private int rightX, rightY, rightW, rightH;
     private int contentX, contentY, contentW, contentH;
 
-    // Top bar controls
-    private int globeX, globeY, globeSize = 20;
+    // Top bar controls: Keybind + Reset | Master ON/OFF | Close X
+    private int bindX, bindY, bindW = 98, bindH = 20;
+    private int bindResetX, bindResetY, bindResetSize = 20;
     private int masterX, masterY, masterW = 86, masterH = 20;
     private int closeX, closeY, closeSize = 20;
-
-    // Sidebar keybind + reset
-    private int bindX, bindY, bindW, bindH = 16;
-    private int bindResetX, bindResetY, bindResetSize = 16;
     private boolean listeningForBind = false;
+
+    // Sidebar bottom: Globe language picker button
+    private int globeX, globeY, globeW, globeH = 18;
 
     // Language dropdown
     private boolean langDropdownOpen = false;
@@ -276,17 +276,15 @@ public class AutoKillScreen extends Screen {
         panelX = (this.width - panelW) / 2;
         panelY = (this.height - panelH) / 2;
 
-        // Top bar right controls: Globe | Master ON/OFF | Close X
+        // Top bar right controls: Keybind + Reset | Master ON/OFF | Close X
         closeX = panelX + panelW - closeSize;
         closeY = panelY;
         masterX = closeX - masterW - 4;
         masterY = panelY;
-        globeX = masterX - globeSize - 4;
-        globeY = panelY;
-
-        dropH = I18n.LANGUAGES.size() * LANG_ROW_H + 18;
-        dropX = Math.min(globeX, panelX + panelW - dropW);
-        dropY = globeY + globeSize + 3;
+        bindResetX = masterX - bindResetSize - 4;
+        bindResetY = panelY;
+        bindX = bindResetX - bindW - 2;
+        bindY = panelY;
 
         // Left Sidebar (Sodium style)
         sideX = panelX;
@@ -294,12 +292,15 @@ public class AutoKillScreen extends Screen {
         sideW = 104;
         sideH = panelH - topBarH - 5;
 
-        // Sidebar footer keybind + reset
-        bindResetX = sideX + sideW - bindResetSize - 4;
-        bindResetY = sideY + sideH - bindH - 5;
-        bindX = sideX + 4;
-        bindY = bindResetY;
-        bindW = bindResetX - bindX - 2;
+        // Sidebar footer: Language button (Globe + current language)
+        globeX = sideX + 4;
+        globeY = sideY + sideH - globeH - 5;
+        globeW = sideW - 8;
+
+        // Language dropdown opens cleanly upward right above the sidebar language button
+        dropH = I18n.LANGUAGES.size() * LANG_ROW_H + 18;
+        dropX = globeX;
+        dropY = Math.max(8, globeY - dropH - 3);
 
         // Right Content Pane
         rightX = sideX + sideW + 6;
@@ -323,10 +324,9 @@ public class AutoKillScreen extends Screen {
             searchBgY = contentY;
             searchBgW = selectAllX - searchBgX - 3;
 
-            searchBox = new EditBox(this.font, searchBgX + 5, searchBgY + 4, searchBgW - 10, 12,
-                    Component.literal(I18n.tr("entities.search.hint")));
+            searchBox = new EditBox(this.font, searchBgX + 5, searchBgY + 4, searchBgW - 10, 12, Component.empty());
             searchBox.setBordered(false);
-            searchBox.setHint(Component.literal(I18n.tr("entities.search.hint")));
+            searchBox.setHint(Component.empty());
             searchBox.setValue(lastSearch);
             searchBox.setResponder(s -> {
                 scrollOffset = 0;
@@ -381,27 +381,39 @@ public class AutoKillScreen extends Screen {
     }
 
     private void renderTopBar(GuiGraphics g, int mouseX, int mouseY) {
-        // Left title bar
-        int titleBarW = globeX - panelX - 4;
-        g.fill(panelX, panelY, panelX + titleBarW, panelY + topBarH, BG_TOPBAR);
-        String title = I18n.tr("menu.title");
-        g.drawString(this.font, title, panelX + 7, panelY + 6, TEXT_PRIMARY, true);
-
+        // Left status bar (no "Menu Auto Kill" text, clean Baritone/A* status only)
+        int statusBarW = bindX - panelX - 4;
+        g.fill(panelX, panelY, panelX + statusBarW, panelY + topBarH, BG_TOPBAR);
         boolean baritoneReady = BaritoneBridge.isAvailable();
         String status = baritoneReady ? I18n.tr("menu.baritone.ready") : I18n.tr("menu.baritone.builtin");
         int statusColor = baritoneReady ? ACCENT_MINT : TEXT_SECONDARY;
-        g.drawString(this.font, status, panelX + 12 + this.font.width(title), panelY + 6, statusColor, false);
+        g.drawString(this.font, status, panelX + 7, panelY + 6, statusColor, false);
 
-        // Globe button
-        boolean globeHov = isInside(mouseX, mouseY, globeX, globeY, globeSize, globeSize);
-        g.fill(globeX, globeY, globeX + globeSize, globeY + globeSize, (langDropdownOpen || globeHov) ? BG_BTN_HOVER : BG_TOPBAR);
-        if (langDropdownOpen) {
-            g.fill(globeX, globeY + globeSize - 2, globeX + globeSize, globeY + globeSize, ACCENT_MINT);
+        // Keybind box + Reset button right next to Master ON/OFF
+        AutoKillConfig cfg = AutoKillConfig.get();
+        boolean bindHov = !langDropdownOpen && isInside(mouseX, mouseY, bindX, bindY, bindW, bindH);
+        g.fill(bindX, bindY, bindX + bindW, bindY + bindH, listeningForBind ? BG_ROW_ACTIVE : (bindHov ? BG_BTN_HOVER : BG_TOPBAR));
+        if (listeningForBind) {
+            g.fill(bindX, bindY + bindH - 2, bindX + bindW, bindY + bindH, ACCENT_MINT);
         }
-        drawGlobeIcon(g, globeX + 4, globeY + 4);
+        String keyText;
+        if (listeningForBind) {
+            keyText = I18n.tr("menu.bind.listening");
+        } else {
+            int code = cfg.toggleKeyCode;
+            keyText = code > 0 ? getKeyDisplayName(code) : I18n.tr("menu.bind.none");
+        }
+        String fullBind = I18n.tr("menu.bind") + ": " + keyText;
+        int bindColor = listeningForBind ? ACCENT_MINT : (cfg.toggleKeyCode > 0 ? ACCENT_GREEN : TEXT_SECONDARY);
+        int btx = bindX + (bindW - this.font.width(fullBind)) / 2;
+        g.drawString(this.font, fullBind, btx, bindY + 6, bindColor, false);
+
+        boolean resetHov = !langDropdownOpen && isInside(mouseX, mouseY, bindResetX, bindResetY, bindResetSize, bindResetSize);
+        g.fill(bindResetX, bindResetY, bindResetX + bindResetSize, bindResetY + bindResetSize, resetHov ? BG_BTN_HOVER : BG_TOPBAR);
+        drawResetIcon(g, bindResetX, bindResetY, bindResetSize, bindResetSize, resetHov ? ACCENT_MINT : TEXT_SECONDARY);
 
         // Master Auto Kill ON/OFF button (normal flat button, no toggle switch)
-        boolean on = AutoKillConfig.get().enabled;
+        boolean on = cfg.enabled;
         boolean masterHov = !langDropdownOpen && isInside(mouseX, mouseY, masterX, masterY, masterW, masterH);
         int masterBg = on ? (masterHov ? 0xE6289E4A : 0xCC248F43) : (masterHov ? BG_BTN_HOVER : BG_TOPBAR);
         g.fill(masterX, masterY, masterX + masterW, masterY + masterH, masterBg);
@@ -436,7 +448,7 @@ public class AutoKillScreen extends Screen {
 
         // Brand block (Sodium style)
         g.drawString(this.font, "Auto Kill", sideX + 8, sideY + 8, ACCENT_MINT, true);
-        g.drawString(this.font, "v1.0.6 • 1.21.11", sideX + 8, sideY + 19, TEXT_MUTED, false);
+        g.drawString(this.font, "v1.0.7 • 1.21.11", sideX + 8, sideY + 19, TEXT_MUTED, false);
         g.fill(sideX + 6, sideY + 32, sideX + sideW - 6, sideY + 33, HAIRLINE);
 
         // Vertical navigation tabs
@@ -462,29 +474,23 @@ public class AutoKillScreen extends Screen {
             ty += tabH + 1;
         }
 
-        // Credit above keybind footer
-        g.drawString(this.font, "LeeJ MineRapp", sideX + 8, bindY - 13, TEXT_MUTED, false);
-
-        // Keybind box + Reset button
-        boolean bindHov = !langDropdownOpen && isInside(mouseX, mouseY, bindX, bindY, bindW, bindH);
-        g.fill(bindX, bindY, bindX + bindW, bindY + bindH, listeningForBind ? BG_ROW_ACTIVE : (bindHov ? BG_BTN_HOVER : BG_BTN));
-        if (listeningForBind) {
-            g.fill(bindX, bindY + bindH - 1, bindX + bindW, bindY + bindH, ACCENT_MINT);
+        // Sidebar footer: Language button (Globe icon + current language name)
+        boolean globeHov = isInside(mouseX, mouseY, globeX, globeY, globeW, globeH);
+        g.fill(globeX, globeY, globeX + globeW, globeY + globeH, (langDropdownOpen || globeHov) ? BG_BTN_HOVER : BG_BTN);
+        if (langDropdownOpen) {
+            g.fill(globeX, globeY, globeX + globeW, globeY + 1, ACCENT_MINT);
         }
-        String keyText;
-        if (listeningForBind) {
-            keyText = I18n.tr("menu.bind.listening");
-        } else {
-            int code = cfg.toggleKeyCode;
-            keyText = code > 0 ? getKeyDisplayName(code) : I18n.tr("menu.bind.none");
-        }
-        String fullBind = I18n.tr("menu.bind") + ": " + keyText;
-        int bindColor = listeningForBind ? ACCENT_MINT : (cfg.toggleKeyCode > 0 ? ACCENT_GREEN : TEXT_SECONDARY);
-        g.drawString(this.font, fullBind, bindX + 4, bindY + 4, bindColor, false);
+        drawGlobeIcon(g, globeX + 4, globeY + 3);
+        String curLangName = getCurrentLanguageName();
+        g.drawString(this.font, curLangName, globeX + 20, globeY + 5, (langDropdownOpen || globeHov) ? TEXT_PRIMARY : TEXT_SECONDARY, false);
+    }
 
-        boolean resetHov = !langDropdownOpen && isInside(mouseX, mouseY, bindResetX, bindResetY, bindResetSize, bindResetSize);
-        g.fill(bindResetX, bindResetY, bindResetX + bindResetSize, bindResetY + bindResetSize, resetHov ? BG_BTN_HOVER : BG_BTN);
-        drawResetIcon(g, bindResetX, bindResetY, bindResetSize, bindResetSize, resetHov ? ACCENT_MINT : TEXT_SECONDARY);
+    private String getCurrentLanguageName() {
+        String code = I18n.getCurrentCode();
+        for (I18n.Language l : I18n.LANGUAGES) {
+            if (l.code().equals(code)) return l.nativeName();
+        }
+        return "English";
     }
 
     private void renderRightPane(GuiGraphics g, int mouseX, int mouseY) {
@@ -802,8 +808,8 @@ public class AutoKillScreen extends Screen {
         double mouseY = event.y();
 
         if (event.button() == 0) {
-            // 1. Globe button
-            if (isInside(mouseX, mouseY, globeX, globeY, globeSize, globeSize)) {
+            // 1. Globe / Language button (sidebar bottom)
+            if (isInside(mouseX, mouseY, globeX, globeY, globeW, globeH)) {
                 langDropdownOpen = !langDropdownOpen;
                 listeningForBind = false;
                 return true;
