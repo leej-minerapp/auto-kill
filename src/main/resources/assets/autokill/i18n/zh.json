@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "敌对",
     "entities.filter.passive":  "被动",
     "entities.filter.selected":  "已选",
-    "entities.action.add_hostile":  "+敌对",
     "entities.action.clear":  "清空",
     "entities.nearby":  "%d 附近",
     "entities.cat.player":  "玩家",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §c关闭",
     "menu.bind":  "快捷键",
     "menu.bind.listening":  "请按键...",
-    "menu.bind.none":  "无"
+    "menu.bind.none":  "无",
+    "entities.action.select_all":  "全选"
 }

@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "Hostile",
     "entities.filter.passive":  "Passive",
     "entities.filter.selected":  "Selected",
-    "entities.action.add_hostile":  "+Hostile",
     "entities.action.clear":  "Clear",
     "entities.nearby":  "%d nearby",
     "entities.cat.player":  "PLAYER",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cOFF",
     "menu.bind":  "Bind",
     "menu.bind.listening":  "Press key...",
-    "menu.bind.none":  "None"
+    "menu.bind.none":  "None",
+    "entities.action.select_all":  "Select All"
 }

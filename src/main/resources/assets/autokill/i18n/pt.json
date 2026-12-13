@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "Hostil",
     "entities.filter.passive":  "Passivo",
     "entities.filter.selected":  "Marcado",
-    "entities.action.add_hostile":  "+Hostil",
     "entities.action.clear":  "Limpar",
     "entities.nearby":  "%d perto",
     "entities.cat.player":  "JOGADOR",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cDESLIGADO",
     "menu.bind":  "Tecla",
     "menu.bind.listening":  "Pressione...",
-    "menu.bind.none":  "Nenhuma"
+    "menu.bind.none":  "Nenhuma",
+    "entities.action.select_all":  "Sel. tudo"
 }

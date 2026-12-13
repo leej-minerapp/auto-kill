@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "Враги",
     "entities.filter.passive":  "Мирные",
     "entities.filter.selected":  "Выбрано",
-    "entities.action.add_hostile":  "+Враги",
     "entities.action.clear":  "Очистить",
     "entities.nearby":  "%d рядом",
     "entities.cat.player":  "ИГРОК",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cВЫКЛ",
     "menu.bind":  "Клавиша",
     "menu.bind.listening":  "Нажмите...",
-    "menu.bind.none":  "Нет"
+    "menu.bind.none":  "Нет",
+    "entities.action.select_all":  "Выбрать все"
 }

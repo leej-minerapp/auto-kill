@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "ศัตรู",
     "entities.filter.passive":  "เป็นมิตร",
     "entities.filter.selected":  "ที่เลือก",
-    "entities.action.add_hostile":  "+ศัตรู",
     "entities.action.clear":  "ล้าง",
     "entities.nearby":  "%d ใกล้ๆ",
     "entities.cat.player":  "ผู้เล่น",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cปิด",
     "menu.bind":  "ปุ่มลัด",
     "menu.bind.listening":  "กดปุ่ม...",
-    "menu.bind.none":  "ไม่มี"
+    "menu.bind.none":  "ไม่มี",
+    "entities.action.select_all":  "เลือกทั้งหมด"
 }

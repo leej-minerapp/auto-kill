@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "Feindlich",
     "entities.filter.passive":  "Passiv",
     "entities.filter.selected":  "Gewählt",
-    "entities.action.add_hostile":  "+Feinde",
     "entities.action.clear":  "Leeren",
     "entities.nearby":  "%d nah",
     "entities.cat.player":  "SPIELER",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cAUS",
     "menu.bind":  "Taste",
     "menu.bind.listening":  "Drücken...",
-    "menu.bind.none":  "Keine"
+    "menu.bind.none":  "Keine",
+    "entities.action.select_all":  "Alle wählen"
 }

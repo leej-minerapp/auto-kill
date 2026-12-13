@@ -15,14 +15,13 @@
     "entities.search.hint":  "Tìm thực thể (vd: zombie, skeleton, creeper)...",
     "entities.filter.all":  "Tất cả",
     "entities.filter.hostile":  "Quái vật",
-    "entities.filter.passive":  "Hiền hòa",
+    "entities.filter.passive":  "Hiền lành",
     "entities.filter.selected":  "Đã chọn",
-    "entities.action.add_hostile":  "+Quái vật",
     "entities.action.clear":  "Xóa hết",
     "entities.nearby":  "%d ở gần",
     "entities.cat.player":  "NGƯỜI CHƠI",
     "entities.cat.hostile":  "QUÁI VẬT",
-    "entities.cat.passive":  "HIỀN HÒA",
+    "entities.cat.passive":  "HIỀN LÀNH",
     "entities.cat.neutral":  "TRUNG LẬP",
     "path.auto_follow":  "Tự tìm đường",
     "path.engine":  "Bộ tìm: %s",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cĐÃ TẮT",
     "menu.bind":  "Phím",
     "menu.bind.listening":  "Nhấn phím...",
-    "menu.bind.none":  "Chưa gán"
+    "menu.bind.none":  "Chưa gán",
+    "entities.action.select_all":  "Chọn tất cả"
 }

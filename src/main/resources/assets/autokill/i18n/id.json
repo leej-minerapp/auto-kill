@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "Musuh",
     "entities.filter.passive":  "Pasif",
     "entities.filter.selected":  "Dipilih",
-    "entities.action.add_hostile":  "+Musuh",
     "entities.action.clear":  "Hapus",
     "entities.nearby":  "%d dekat",
     "entities.cat.player":  "PEMAIN",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cMATI",
     "menu.bind":  "Tombol",
     "menu.bind.listening":  "Tekan...",
-    "menu.bind.none":  "Tidak"
+    "menu.bind.none":  "Tidak",
+    "entities.action.select_all":  "Pilih Semua"
 }

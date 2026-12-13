@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "적대적",
     "entities.filter.passive":  "우호적",
     "entities.filter.selected":  "선택됨",
-    "entities.action.add_hostile":  "+적대",
     "entities.action.clear":  "초기화",
     "entities.nearby":  "%d 근처",
     "entities.cat.player":  "플레이어",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §c꺼짐",
     "menu.bind":  "단축키",
     "menu.bind.listening":  "키 입력...",
-    "menu.bind.none":  "없음"
+    "menu.bind.none":  "없음",
+    "entities.action.select_all":  "모두 선택"
 }

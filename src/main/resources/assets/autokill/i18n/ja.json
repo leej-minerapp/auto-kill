@@ -17,7 +17,6 @@
     "entities.filter.hostile":  "敵対",
     "entities.filter.passive":  "友好",
     "entities.filter.selected":  "選択中",
-    "entities.action.add_hostile":  "+敵対",
     "entities.action.clear":  "クリア",
     "entities.nearby":  "%d 体近く",
     "entities.cat.player":  "プレイヤー",
@@ -90,5 +89,6 @@
     "chat.toggle.off":  "§d[Auto Kill] §cオフ",
     "menu.bind":  "キー",
     "menu.bind.listening":  "キー入力...",
-    "menu.bind.none":  "なし"
+    "menu.bind.none":  "なし",
+    "entities.action.select_all":  "すべて選択"
 }
