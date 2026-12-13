@@ -25,6 +25,7 @@ public class AutoKillConfig {
     public boolean showHud = true;
     public String language = "en";
     public int toggleKeyCode = -1;
+    public boolean toggleKeyIsMouse = false;
 
     // Selected entities (stored as registry IDs, e.g. "minecraft:zombie")
     public Set<String> selectedEntities = new LinkedHashSet<>();

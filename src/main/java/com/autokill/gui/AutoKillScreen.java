@@ -397,14 +397,14 @@ public class AutoKillScreen extends Screen {
             g.fill(bindX, bindY + bindH - 2, bindX + bindW, bindY + bindH, ACCENT_MINT);
         }
         String keyText;
+        boolean hasBind = cfg.toggleKeyIsMouse ? (cfg.toggleKeyCode >= 0) : (cfg.toggleKeyCode > 0);
         if (listeningForBind) {
             keyText = I18n.tr("menu.bind.listening");
         } else {
-            int code = cfg.toggleKeyCode;
-            keyText = code > 0 ? getKeyDisplayName(code) : I18n.tr("menu.bind.none");
+            keyText = hasBind ? getBindDisplayName(cfg.toggleKeyCode, cfg.toggleKeyIsMouse) : I18n.tr("menu.bind.none");
         }
         String fullBind = I18n.tr("menu.bind") + ": " + keyText;
-        int bindColor = listeningForBind ? ACCENT_MINT : (cfg.toggleKeyCode > 0 ? ACCENT_GREEN : TEXT_SECONDARY);
+        int bindColor = listeningForBind ? ACCENT_MINT : (hasBind ? ACCENT_GREEN : TEXT_SECONDARY);
         int btx = bindX + (bindW - this.font.width(fullBind)) / 2;
         g.drawString(this.font, fullBind, btx, bindY + 6, bindColor, false);
 
@@ -448,7 +448,7 @@ public class AutoKillScreen extends Screen {
 
         // Brand block (Sodium style)
         g.drawString(this.font, "Auto Kill", sideX + 8, sideY + 8, ACCENT_MINT, true);
-        g.drawString(this.font, "v1.0.7 • 1.21.11", sideX + 8, sideY + 19, TEXT_MUTED, false);
+        g.drawString(this.font, "v1.0.8 • 1.21.11", sideX + 8, sideY + 19, TEXT_MUTED, false);
         g.fill(sideX + 6, sideY + 32, sideX + sideW - 6, sideY + 33, HAIRLINE);
 
         // Vertical navigation tabs
@@ -735,14 +735,17 @@ public class AutoKillScreen extends Screen {
         }
     }
 
-    private String getKeyDisplayName(int keyCode) {
+    private String getBindDisplayName(int code, boolean isMouse) {
+        if (isMouse) {
+            return "Mouse " + (code + 1);
+        }
         try {
-            String name = InputConstants.Type.KEYSYM.getOrCreate(keyCode).getDisplayName().getString();
+            String name = InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString();
             if (name != null && !name.isBlank()) return name;
         } catch (Exception ignored) {
         }
-        String glfw = GLFW.glfwGetKeyName(keyCode, 0);
-        return glfw != null ? glfw.toUpperCase(Locale.ROOT) : ("Key " + keyCode);
+        String glfw = GLFW.glfwGetKeyName(code, 0);
+        return glfw != null ? glfw.toUpperCase(Locale.ROOT) : ("Key " + code);
     }
 
     private String getCategoryLabel(EntityType<?> type) {
@@ -807,6 +810,16 @@ public class AutoKillScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
 
+        // Bind Mouse 3 (Middle), Mouse 4, Mouse 5+ when listening for keybind
+        if (listeningForBind && event.button() >= GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+            AutoKillConfig cfg = AutoKillConfig.get();
+            cfg.toggleKeyCode = event.button();
+            cfg.toggleKeyIsMouse = true;
+            AutoKillConfig.save();
+            listeningForBind = false;
+            return true;
+        }
+
         if (event.button() == 0) {
             // 1. Globe / Language button (sidebar bottom)
             if (isInside(mouseX, mouseY, globeX, globeY, globeW, globeH)) {
@@ -846,7 +859,9 @@ public class AutoKillScreen extends Screen {
 
             // 4. Sidebar keybind & reset
             if (isInside(mouseX, mouseY, bindResetX, bindResetY, bindResetSize, bindResetSize)) {
-                AutoKillConfig.get().toggleKeyCode = -1;
+                AutoKillConfig cfg = AutoKillConfig.get();
+                cfg.toggleKeyCode = -1;
+                cfg.toggleKeyIsMouse = false;
                 AutoKillConfig.save();
                 listeningForBind = false;
                 return true;
@@ -1011,10 +1026,13 @@ public class AutoKillScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         if (listeningForBind) {
             int key = event.key();
+            AutoKillConfig cfg = AutoKillConfig.get();
             if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_BACKSPACE || key == GLFW.GLFW_KEY_DELETE) {
-                AutoKillConfig.get().toggleKeyCode = -1;
+                cfg.toggleKeyCode = -1;
+                cfg.toggleKeyIsMouse = false;
             } else if (key != GLFW.GLFW_KEY_INSERT && key > 0) {
-                AutoKillConfig.get().toggleKeyCode = key;
+                cfg.toggleKeyCode = key;
+                cfg.toggleKeyIsMouse = false;
             }
             AutoKillConfig.save();
             listeningForBind = false;

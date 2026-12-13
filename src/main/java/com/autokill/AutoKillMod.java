@@ -90,10 +90,13 @@ public class AutoKillMod implements ClientModInitializer {
             toggleMod(mc);
         }
 
-        // Meteor-style custom toggle keybind (works directly in-game without opening menu)
+        // Meteor-style custom toggle keybind (supports both keyboard keys & mouse buttons 3/4/5+)
         AutoKillConfig cfg = AutoKillConfig.get();
-        if (cfg.toggleKeyCode > 0 && mc.screen == null && mc.player != null) {
-            boolean down = GLFW.glfwGetKey(mc.getWindow().handle(), cfg.toggleKeyCode) == GLFW.GLFW_PRESS;
+        boolean hasBind = cfg.toggleKeyIsMouse ? (cfg.toggleKeyCode >= 0) : (cfg.toggleKeyCode > 0);
+        if (hasBind && mc.screen == null && mc.player != null) {
+            boolean down = cfg.toggleKeyIsMouse
+                    ? (GLFW.glfwGetMouseButton(mc.getWindow().handle(), cfg.toggleKeyCode) == GLFW.GLFW_PRESS)
+                    : (GLFW.glfwGetKey(mc.getWindow().handle(), cfg.toggleKeyCode) == GLFW.GLFW_PRESS);
             if (down && !customToggleKeyDown) {
                 toggleMod(mc);
             }
