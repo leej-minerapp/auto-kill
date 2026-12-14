@@ -1,13 +1,8 @@
-<p align="center">
-  <img src="src/main/resources/assets/autokill/icon.png" alt="Auto Kill - LeeJ" width="160" />
-</p>
+# Auto Kill — Minecraft Fabric 1.21.11
 
-<h1 align="center">Auto Kill — Minecraft Fabric 1.21.11</h1>
+![Auto Kill - LeeJ](src/main/resources/assets/autokill/icon.png)
 
-<p align="center">
-  <b>Create By LeeJ MineRapp</b><br/>
-  Standalone Entity Pathfinding (Baritone / Built-in 3D A* Free-Camera) + KillAura + No-Jump Criticals in a Sodium-Inspired 2-Pane GUI with 12 Languages.
-</p>
+**Create By LeeJ MineRapp** — Standalone Entity Pathfinding (Baritone / Built-in 3D A* Free-Camera) + KillAura + No-Jump Criticals in a Sodium-Inspired 2-Pane GUI with 12 Languages.
 
 ---
 
