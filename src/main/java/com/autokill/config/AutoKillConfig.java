@@ -7,6 +7,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,7 +19,7 @@ public class AutoKillConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("autokill.json");
 
-    private static AutoKillConfig instance;
+    private static @Nullable AutoKillConfig instance;
 
     // Master switch, UI language (default: English), and Meteor-style toggle keybind (-1 = None)
     public boolean enabled = false;
@@ -176,10 +177,12 @@ public class AutoKillConfig {
     }
 
     public static AutoKillConfig get() {
-        if (instance == null) {
+        AutoKillConfig cfg = instance;
+        if (cfg == null) {
             load();
+            cfg = instance;
         }
-        return instance;
+        return cfg != null ? cfg : new AutoKillConfig();
     }
 
     public static void load() {
@@ -210,10 +213,14 @@ public class AutoKillConfig {
     }
 
     public static void save() {
-        if (instance == null) return;
+        AutoKillConfig cfg = instance;
+        if (cfg == null) return;
         try {
-            Files.createDirectories(CONFIG_PATH.getParent());
-            Files.writeString(CONFIG_PATH, GSON.toJson(instance));
+            Path parent = CONFIG_PATH.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(CONFIG_PATH, GSON.toJson(cfg));
         } catch (IOException ignored) {
         }
     }

@@ -2,12 +2,14 @@ package com.autokill.combat;
 
 import com.autokill.config.AutoKillConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
@@ -16,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.List;
@@ -40,14 +43,15 @@ public class KillAuraHandler {
         return attacking;
     }
 
-    public LivingEntity getPrimaryTarget() {
+    public @Nullable LivingEntity getPrimaryTarget() {
         return targets.isEmpty() ? null : targets.get(0);
     }
 
     public void tick(Minecraft mc) {
         AutoKillConfig cfg = AutoKillConfig.get();
         LocalPlayer player = mc.player;
-        if (!cfg.enabled || !cfg.killAuraEnabled || player == null || mc.level == null || mc.gameMode == null) {
+        MultiPlayerGameMode gameMode = mc.gameMode;
+        if (!cfg.enabled || !cfg.killAuraEnabled || player == null || mc.level == null || gameMode == null) {
             stopAttacking(player);
             return;
         }
@@ -101,7 +105,7 @@ public class KillAuraHandler {
 
             boolean deferred = criticals.prepareKillAuraCrit(mc, target);
             if (!deferred) {
-                mc.gameMode.attack(player, target);
+                gameMode.attack(player, target);
                 player.swing(InteractionHand.MAIN_HAND);
                 criticals.restoreSprintAfterCrit(mc);
             }
@@ -115,9 +119,10 @@ public class KillAuraHandler {
      * When rotation is enabled, only sends a silent server-side rotation packet.
      */
     private void applyRotation(Minecraft mc, LocalPlayer player, LivingEntity target) {
-        if (mc.getConnection() == null) return;
+        ClientPacketListener conn = mc.getConnection();
+        if (conn == null) return;
         float[] rot = TargetSelector.getRotationsTo(player, target);
-        mc.getConnection().send(new ServerboundMovePlayerPacket.Rot(
+        conn.send(new ServerboundMovePlayerPacket.Rot(
                 rot[0], rot[1], player.onGround(), player.horizontalCollision
         ));
     }
@@ -173,14 +178,14 @@ public class KillAuraHandler {
         double bonus = 0.0;
         for (ItemAttributeModifiers.Entry entry : mods.modifiers()) {
             if (entry.attribute().equals(Attributes.ATTACK_DAMAGE)
-                    && entry.slot().test(net.minecraft.world.entity.EquipmentSlot.MAINHAND)) {
+                    && entry.slot().test(EquipmentSlot.MAINHAND)) {
                 bonus += entry.modifier().amount();
             }
         }
         return bonus;
     }
 
-    public void stopAttacking(LocalPlayer player) {
+    public void stopAttacking(@Nullable LocalPlayer player) {
         attacking = false;
         targets = Collections.emptyList();
         if (swapped && AutoKillConfig.get().swapBack && player != null && previousSlot >= 0 && previousSlot < 9) {

@@ -11,13 +11,15 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
@@ -111,7 +113,7 @@ public class AutoKillScreen extends Screen {
     private static final int LANG_ROW_H = 15;
 
     // Entities tab controls
-    private EditBox searchBox;
+    private @Nullable EditBox searchBox;
     private int searchBgX, searchBgY, searchBgW, searchBgH = 16;
     private int selectAllX, selectAllY, selectAllW = 64, selectAllH = 16;
     private int clearBtnX, clearBtnY, clearBtnW = 48, clearBtnH = 16;
@@ -124,7 +126,7 @@ public class AutoKillScreen extends Screen {
     private static final int SCROLLBAR_W = 6;
     private double scrollOffset = 0.0;
     private boolean draggingScrollbar = false;
-    private SliderItem draggingSlider = null;
+    private @Nullable SliderItem draggingSlider = null;
     private int draggingSliderX = 0, draggingSliderW = 1;
 
     private final List<EntityType<?>> allLivingTypes = new ArrayList<>();
@@ -153,16 +155,19 @@ public class AutoKillScreen extends Screen {
     private void refreshNearbyCounts() {
         nearbyCounts.clear();
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) return;
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (e == mc.player || !e.isAlive()) continue;
+        ClientLevel level = mc.level;
+        LocalPlayer player = mc.player;
+        if (level == null || player == null) return;
+        for (Entity e : level.entitiesForRendering()) {
+            if (e == player || !e.isAlive()) continue;
             nearbyCounts.merge(e.getType(), 1, Integer::sum);
         }
     }
 
     private void refreshFilteredEntities() {
         AutoKillConfig cfg = AutoKillConfig.get();
-        String query = (searchBox != null ? searchBox.getValue() : lastSearch).trim().toLowerCase(Locale.ROOT);
+        EditBox sb = searchBox;
+        String query = (sb != null ? sb.getValue() : lastSearch).trim().toLowerCase(Locale.ROOT);
         lastSearch = query;
         filteredTypes.clear();
 
@@ -448,7 +453,7 @@ public class AutoKillScreen extends Screen {
 
         // Brand block (Sodium style)
         g.drawString(this.font, "Auto Kill", sideX + 8, sideY + 8, ACCENT_MINT, true);
-        g.drawString(this.font, "v1.0.8 • 1.21.11", sideX + 8, sideY + 19, TEXT_MUTED, false);
+        g.drawString(this.font, "v" + AutoKillMod.getModVersion() + " • 1.21.11", sideX + 8, sideY + 19, TEXT_MUTED, false);
         g.fill(sideX + 6, sideY + 32, sideX + sideW - 6, sideY + 33, HAIRLINE);
 
         // Vertical navigation tabs
@@ -868,7 +873,8 @@ public class AutoKillScreen extends Screen {
             }
             if (isInside(mouseX, mouseY, bindX, bindY, bindW, bindH)) {
                 listeningForBind = !listeningForBind;
-                if (searchBox != null) searchBox.setFocused(false);
+                EditBox sb = searchBox;
+                if (sb != null) sb.setFocused(false);
                 return true;
             } else if (listeningForBind) {
                 listeningForBind = false;
@@ -990,8 +996,9 @@ public class AutoKillScreen extends Screen {
             updateScrollFromMouseY(event.y());
             return true;
         }
-        if (draggingSlider != null) {
-            applySliderMouse(draggingSlider, event.x(), draggingSliderX, draggingSliderW);
+        SliderItem slider = draggingSlider;
+        if (slider != null) {
+            applySliderMouse(slider, event.x(), draggingSliderX, draggingSliderW);
             return true;
         }
         return super.mouseDragged(event, dragX, dragY);
@@ -1042,7 +1049,8 @@ public class AutoKillScreen extends Screen {
             langDropdownOpen = false;
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_INSERT && (searchBox == null || !searchBox.isFocused())) {
+        EditBox sb = searchBox;
+        if (event.key() == GLFW.GLFW_KEY_INSERT && (sb == null || !sb.isFocused())) {
             this.onClose();
             return true;
         }

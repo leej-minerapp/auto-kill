@@ -2,6 +2,9 @@ package com.autokill.combat;
 
 import com.autokill.config.AutoKillConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
@@ -13,6 +16,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Criticals implementation referencing Meteor Client's Criticals module:
@@ -28,14 +32,11 @@ public class CriticalsHandler {
     private double lastY = 0.0;
     private int sendTimer = 0;
 
-    private Entity pendingTarget = null;
-    private Packet<?> pendingAttackPacket = null;
-    private Packet<?> pendingSwingPacket = null;
+    private @Nullable Entity pendingTarget = null;
+    private @Nullable Packet<?> pendingAttackPacket = null;
+    private @Nullable Packet<?> pendingSwingPacket = null;
     private boolean bypassIntercept = false;
-
-    public boolean isBypassIntercept() {
-        return bypassIntercept;
-    }
+    private boolean stoppedSprintForHit = false;
 
     /**
      * Called directly by KillAura before attacking an entity.
@@ -48,26 +49,27 @@ public class CriticalsHandler {
         if (skipCrit(mc, cfg.criticalsMode)) return false;
 
         LocalPlayer player = mc.player;
-        if (player == null || mc.getConnection() == null) return false;
+        ClientPacketListener conn = mc.getConnection();
+        if (player == null || conn == null) return false;
 
         switch (cfg.criticalsMode) {
             case PACKET -> {
-                stopSprintForCrit(mc, player);
-                sendPosPacket(mc, 0.0625);
-                sendPosPacket(mc, 0.0);
+                stopSprintForCrit(player, conn);
+                sendPosPacket(player, conn, 0.0625);
+                sendPosPacket(player, conn, 0.0);
                 return false;
             }
             case UPDATED_NCP -> {
-                stopSprintForCrit(mc, player);
-                sendPosPacket(mc, 8.0E-7);
-                sendPosPacket(mc, 0.0);
+                stopSprintForCrit(player, conn);
+                sendPosPacket(player, conn, 8.0E-7);
+                sendPosPacket(player, conn, 0.0);
                 return false;
             }
             case OLD_NCP -> {
-                stopSprintForCrit(mc, player);
-                sendPosPacket(mc, 0.11);
-                sendPosPacket(mc, 0.1100013579);
-                sendPosPacket(mc, 1.3579E-6);
+                stopSprintForCrit(player, conn);
+                sendPosPacket(player, conn, 0.11);
+                sendPosPacket(player, conn, 0.1100013579);
+                sendPosPacket(player, conn, 1.3579E-6);
                 return false;
             }
             case JUMP -> {
@@ -110,29 +112,30 @@ public class CriticalsHandler {
 
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) return false;
+        ClientPacketListener conn = mc.getConnection();
+        if (player == null || mc.level == null || conn == null) return false;
 
         if (packet instanceof ServerboundInteractPacket) {
             if (skipCrit(mc, cfg.criticalsMode)) return false;
 
             switch (cfg.criticalsMode) {
                 case PACKET -> {
-                    stopSprintForCrit(mc, player);
-                    sendPosPacket(mc, 0.0625);
-                    sendPosPacket(mc, 0.0);
+                    stopSprintForCrit(player, conn);
+                    sendPosPacket(player, conn, 0.0625);
+                    sendPosPacket(player, conn, 0.0);
                     return false;
                 }
                 case UPDATED_NCP -> {
-                    stopSprintForCrit(mc, player);
-                    sendPosPacket(mc, 8.0E-7);
-                    sendPosPacket(mc, 0.0);
+                    stopSprintForCrit(player, conn);
+                    sendPosPacket(player, conn, 8.0E-7);
+                    sendPosPacket(player, conn, 0.0);
                     return false;
                 }
                 case OLD_NCP -> {
-                    stopSprintForCrit(mc, player);
-                    sendPosPacket(mc, 0.11);
-                    sendPosPacket(mc, 0.1100013579);
-                    sendPosPacket(mc, 1.3579E-6);
+                    stopSprintForCrit(player, conn);
+                    sendPosPacket(player, conn, 0.11);
+                    sendPosPacket(player, conn, 0.1100013579);
+                    sendPosPacket(player, conn, 1.3579E-6);
                     return false;
                 }
                 case JUMP -> {
@@ -172,7 +175,9 @@ public class CriticalsHandler {
     public void tick(Minecraft mc) {
         if (!pendingDelayedAttack) return;
         LocalPlayer player = mc.player;
-        if (player == null || mc.getConnection() == null || mc.gameMode == null) {
+        ClientPacketListener conn = mc.getConnection();
+        MultiPlayerGameMode gameMode = mc.gameMode;
+        if (player == null || conn == null || gameMode == null) {
             reset();
             return;
         }
@@ -194,15 +199,19 @@ public class CriticalsHandler {
         }
 
         // Dispatch the delayed critical hit
+        Entity target = pendingTarget;
+        Packet<?> attackPkt = pendingAttackPacket;
+        Packet<?> swingPkt = pendingSwingPacket;
+
         bypassIntercept = true;
         try {
-            if (pendingTarget != null && pendingTarget.isAlive() && !pendingTarget.isRemoved()) {
-                mc.gameMode.attack(player, pendingTarget);
+            if (target != null && target.isAlive() && !target.isRemoved()) {
+                gameMode.attack(player, target);
                 player.swing(InteractionHand.MAIN_HAND);
-            } else if (pendingAttackPacket != null) {
-                mc.getConnection().send(pendingAttackPacket);
-                if (pendingSwingPacket != null) {
-                    mc.getConnection().send(pendingSwingPacket);
+            } else if (attackPkt != null) {
+                conn.send(attackPkt);
+                if (swingPkt != null) {
+                    conn.send(swingPkt);
                 }
             }
         } finally {
@@ -218,20 +227,19 @@ public class CriticalsHandler {
         pendingTarget = null;
         pendingAttackPacket = null;
         pendingSwingPacket = null;
+        stoppedSprintForHit = false;
     }
-
-    private boolean stoppedSprintForHit = false;
 
     /**
      * Minecraft cancels critical hits if player.isSprinting() is true on the server.
      * Sending STOP_SPRINTING right before the position packets guarantees packet crits without jumping,
      * and restoreSprintAfterCrit() resumes sprinting immediately after the hit so movement never slows down.
      */
-    private void stopSprintForCrit(Minecraft mc, LocalPlayer player) {
-        if (player.isSprinting() && mc.getConnection() != null) {
+    private void stopSprintForCrit(LocalPlayer player, ClientPacketListener conn) {
+        if (player.isSprinting()) {
             bypassIntercept = true;
             try {
-                mc.getConnection().send(new ServerboundPlayerCommandPacket(
+                conn.send(new ServerboundPlayerCommandPacket(
                         player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING
                 ));
                 stoppedSprintForHit = true;
@@ -245,10 +253,11 @@ public class CriticalsHandler {
         if (!stoppedSprintForHit) return;
         stoppedSprintForHit = false;
         LocalPlayer player = mc.player;
-        if (player != null && player.isSprinting() && mc.getConnection() != null) {
+        ClientPacketListener conn = mc.getConnection();
+        if (player != null && player.isSprinting() && conn != null) {
             bypassIntercept = true;
             try {
-                mc.getConnection().send(new ServerboundPlayerCommandPacket(
+                conn.send(new ServerboundPlayerCommandPacket(
                         player, ServerboundPlayerCommandPacket.Action.START_SPRINTING
                 ));
             } finally {
@@ -257,9 +266,7 @@ public class CriticalsHandler {
         }
     }
 
-    private void sendPosPacket(Minecraft mc, double yOffset) {
-        LocalPlayer player = mc.player;
-        if (player == null || mc.getConnection() == null) return;
+    private void sendPosPacket(LocalPlayer player, ClientPacketListener conn, double yOffset) {
         bypassIntercept = true;
         try {
             ServerboundMovePlayerPacket packet = new ServerboundMovePlayerPacket.Pos(
@@ -269,7 +276,7 @@ public class CriticalsHandler {
                     false,
                     false
             );
-            mc.getConnection().send(packet);
+            conn.send(packet);
         } finally {
             bypassIntercept = false;
         }
@@ -277,9 +284,10 @@ public class CriticalsHandler {
 
     private boolean skipCrit(Minecraft mc, AutoKillConfig.CriticalsMode mode) {
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) return true;
+        ClientLevel level = mc.level;
+        if (player == null || level == null) return true;
 
-        boolean inCobweb = mc.level.getBlockState(player.blockPosition()).is(Blocks.COBWEB);
+        boolean inCobweb = level.getBlockState(player.blockPosition()).is(Blocks.COBWEB);
         if (inCobweb && (mode == AutoKillConfig.CriticalsMode.JUMP || mode == AutoKillConfig.CriticalsMode.MINI_JUMP)) {
             return true;
         }

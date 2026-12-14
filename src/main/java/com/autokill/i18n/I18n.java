@@ -77,7 +77,8 @@ public class I18n {
         }
         String val = activeMap.get(key);
         if (val != null) return val;
-        return fallbackEn.getOrDefault(key, key);
+        String fb = fallbackEn.get(key);
+        return fb != null ? fb : key;
     }
 
     public static String trf(String key, Object... args) {

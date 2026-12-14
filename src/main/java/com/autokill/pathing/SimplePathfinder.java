@@ -11,6 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
@@ -26,11 +27,11 @@ public class SimplePathfinder {
     private List<BlockPos> currentPath = Collections.emptyList();
     private int pathIndex = 0;
     private int repathTimer = 0;
-    private BlockPos lastGoalPos = null;
+    private @Nullable BlockPos lastGoalPos = null;
     private boolean controllingKeys = false;
 
     // Stuck detection
-    private Vec3 lastPlayerPos = null;
+    private @Nullable Vec3 lastPlayerPos = null;
     private int stuckTicks = 0;
     private int unstuckTicks = 0;
     private boolean unstuckRight = true;
@@ -40,7 +41,7 @@ public class SimplePathfinder {
             {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
     };
 
-    public void tick(Minecraft mc, Entity target, boolean paused) {
+    public void tick(Minecraft mc, @Nullable Entity target, boolean paused) {
         LocalPlayer player = mc.player;
         Level level = mc.level;
         if (player == null || level == null || target == null) {
@@ -214,7 +215,7 @@ public class SimplePathfinder {
         return true;
     }
 
-    public void stop(Minecraft mc) {
+    public void stop(@Nullable Minecraft mc) {
         currentPath = Collections.emptyList();
         pathIndex = 0;
         repathTimer = 0;
@@ -225,7 +226,7 @@ public class SimplePathfinder {
         releaseControls(mc);
     }
 
-    private void releaseControls(Minecraft mc) {
+    private void releaseControls(@Nullable Minecraft mc) {
         if (controllingKeys && mc != null && mc.options != null) {
             mc.options.keyUp.setDown(false);
             mc.options.keyDown.setDown(false);
@@ -297,7 +298,7 @@ public class SimplePathfinder {
         return bestNode != startNode ? reconstruct(bestNode) : Collections.emptyList();
     }
 
-    private BlockPos findStandableY(Level level, int x, int baseY, int z) {
+    private @Nullable BlockPos findStandableY(Level level, int x, int baseY, int z) {
         BlockPos same = new BlockPos(x, baseY, z);
         if (canStandAt(level, same)) return same;
 
@@ -361,12 +362,12 @@ public class SimplePathfinder {
 
     private static class Node {
         final BlockPos pos;
-        final Node parent;
+        final @Nullable Node parent;
         final double g;
         final double h;
         final double f;
 
-        Node(BlockPos pos, Node parent, double g, double h) {
+        Node(BlockPos pos, @Nullable Node parent, double g, double h) {
             this.pos = pos;
             this.parent = parent;
             this.g = g;

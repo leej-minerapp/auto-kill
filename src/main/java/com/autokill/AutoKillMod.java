@@ -13,10 +13,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,8 +28,8 @@ public class AutoKillMod implements ClientModInitializer {
     public static final String MOD_ID = "autokill";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private static KeyMapping openMenuKey;
-    private static KeyMapping toggleKey;
+    private static @Nullable KeyMapping openMenuKey;
+    private static @Nullable KeyMapping toggleKey;
     private static boolean customToggleKeyDown = false;
 
     private static final CriticalsHandler criticalsHandler = new CriticalsHandler();
@@ -43,6 +46,13 @@ public class AutoKillMod implements ClientModInitializer {
 
     public static PathingController getPathingController() {
         return pathingController;
+    }
+
+    public static String getModVersion() {
+        return FabricLoader.getInstance()
+                .getModContainer(MOD_ID)
+                .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                .orElse("1.0.9");
     }
 
     @Override
@@ -74,26 +84,34 @@ public class AutoKillMod implements ClientModInitializer {
                 HudOverlay::render
         );
 
-        LOGGER.info("Auto Kill mod initialized for Minecraft 1.21.11");
+        LOGGER.info("Auto Kill v{} initialized for Minecraft 1.21.11", getModVersion());
     }
 
     private void onClientTick(Minecraft mc) {
-        while (openMenuKey.consumeClick()) {
-            if (mc.screen instanceof AutoKillScreen) {
-                mc.setScreen(null);
-            } else {
-                mc.setScreen(new AutoKillScreen());
+        KeyMapping menuKey = openMenuKey;
+        if (menuKey != null) {
+            while (menuKey.consumeClick()) {
+                if (mc.screen instanceof AutoKillScreen) {
+                    mc.setScreen(null);
+                } else {
+                    mc.setScreen(new AutoKillScreen());
+                }
             }
         }
 
-        while (toggleKey.consumeClick()) {
-            toggleMod(mc);
+        KeyMapping bindKey = toggleKey;
+        if (bindKey != null) {
+            while (bindKey.consumeClick()) {
+                toggleMod(mc);
+            }
         }
+
+        LocalPlayer player = mc.player;
 
         // Meteor-style custom toggle keybind (supports both keyboard keys & mouse buttons 3/4/5+)
         AutoKillConfig cfg = AutoKillConfig.get();
         boolean hasBind = cfg.toggleKeyIsMouse ? (cfg.toggleKeyCode >= 0) : (cfg.toggleKeyCode > 0);
-        if (hasBind && mc.screen == null && mc.player != null) {
+        if (hasBind && mc.screen == null && player != null) {
             boolean down = cfg.toggleKeyIsMouse
                     ? (GLFW.glfwGetMouseButton(mc.getWindow().handle(), cfg.toggleKeyCode) == GLFW.GLFW_PRESS)
                     : (GLFW.glfwGetKey(mc.getWindow().handle(), cfg.toggleKeyCode) == GLFW.GLFW_PRESS);
@@ -105,7 +123,7 @@ public class AutoKillMod implements ClientModInitializer {
             customToggleKeyDown = false;
         }
 
-        if (mc.player == null || mc.level == null) {
+        if (player == null || mc.level == null) {
             stopAll(mc);
             return;
         }
@@ -122,15 +140,16 @@ public class AutoKillMod implements ClientModInitializer {
         if (!cfg.enabled) {
             stopAll(mc);
         }
-        if (mc.player != null) {
-            mc.player.displayClientMessage(
+        LocalPlayer player = mc.player;
+        if (player != null) {
+            player.displayClientMessage(
                     Component.literal(cfg.enabled ? I18n.tr("chat.toggle.on") : I18n.tr("chat.toggle.off")),
                     true
             );
         }
     }
 
-    public static void stopAll(Minecraft mc) {
+    public static void stopAll(@Nullable Minecraft mc) {
         criticalsHandler.reset();
         killAuraHandler.stopAttacking(mc != null ? mc.player : null);
         pathingController.stop(mc);

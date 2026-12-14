@@ -1,13 +1,12 @@
 package com.autokill.pathing;
 
 import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.Collections;
-import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -19,18 +18,17 @@ public class BaritoneBridge {
     private static boolean checked = false;
     private static boolean available = false;
 
-    private static Method getProviderMethod;
-    private static Method getPrimaryBaritoneMethod;
-    private static Method getFollowProcessMethod;
-    private static Method getPathingControlManagerMethod;
-    private static Method registerProcessMethod;
+    private static @Nullable Method getProviderMethod;
+    private static @Nullable Method getPrimaryBaritoneMethod;
+    private static @Nullable Method getFollowProcessMethod;
+    private static @Nullable Method getPathingControlManagerMethod;
+    private static @Nullable Method registerProcessMethod;
 
-    private static Method followMethod;
-    private static Method cancelMethod;
-    private static Method isActiveMethod;
-    private static Method followingMethod;
+    private static @Nullable Method followMethod;
+    private static @Nullable Method cancelMethod;
+    private static @Nullable Method isActiveMethod;
 
-    private static Object pauseCommand;
+    private static @Nullable Object pauseCommand;
     private static boolean pauseProcessRegistered = false;
     private static volatile boolean paused = false;
 
@@ -56,7 +54,6 @@ public class BaritoneBridge {
                 followMethod = followClass.getMethod("follow", Predicate.class);
                 cancelMethod = followClass.getMethod("cancel");
                 isActiveMethod = followClass.getMethod("isActive");
-                followingMethod = followClass.getMethod("following");
 
                 Class<?> goalClass = Class.forName("baritone.api.pathing.goals.Goal");
                 Class<?> cmdTypeClass = Class.forName("baritone.api.process.PathingCommandType");
@@ -74,37 +71,34 @@ public class BaritoneBridge {
         return available;
     }
 
-    private static Object getPrimaryBaritone() throws Exception {
-        Object provider = getProviderMethod.invoke(null);
-        return provider == null ? null : getPrimaryBaritoneMethod.invoke(provider);
+    private static @Nullable Object getPrimaryBaritone() throws Exception {
+        Method providerM = getProviderMethod;
+        Method primaryM = getPrimaryBaritoneMethod;
+        if (providerM == null || primaryM == null) return null;
+        Object provider = providerM.invoke(null);
+        return provider == null ? null : primaryM.invoke(provider);
     }
 
     private static void ensurePauseProcessRegistered() {
         if (pauseProcessRegistered || !isAvailable()) return;
+        Method ctrlMgrM = getPathingControlManagerMethod;
+        Method regProcM = registerProcessMethod;
+        if (ctrlMgrM == null || regProcM == null) return;
         try {
             Object baritone = getPrimaryBaritone();
             if (baritone == null) return;
-            Object controlManager = getPathingControlManagerMethod.invoke(baritone);
+            Object controlManager = ctrlMgrM.invoke(baritone);
+            if (controlManager == null) return;
             Class<?> processClass = Class.forName("baritone.api.process.IBaritoneProcess");
 
-            InvocationHandler handler = (proxy, method, args) -> {
-                switch (method.getName()) {
-                    case "isActive":
-                        return paused;
-                    case "onTick":
-                        return pauseCommand;
-                    case "isTemporary":
-                        return true;
-                    case "onLostControl":
-                        return null;
-                    case "priority":
-                        return 1000.0;
-                    case "displayName0":
-                    case "displayName":
-                        return "AutoKill Combat Pause";
-                    default:
-                        return null;
-                }
+            InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
+                case "isActive" -> paused;
+                case "onTick" -> pauseCommand;
+                case "isTemporary" -> true;
+                case "onLostControl" -> null;
+                case "priority" -> 1000.0;
+                case "displayName0", "displayName" -> "AutoKill Combat Pause";
+                default -> null;
             };
 
             Object proxy = Proxy.newProxyInstance(
@@ -112,7 +106,7 @@ public class BaritoneBridge {
                     new Class<?>[]{processClass},
                     handler
             );
-            registerProcessMethod.invoke(controlManager, proxy);
+            regProcM.invoke(controlManager, proxy);
             pauseProcessRegistered = true;
         } catch (Throwable ignored) {
         }
@@ -120,13 +114,16 @@ public class BaritoneBridge {
 
     public static void startFollowing(Predicate<Entity> filter) {
         if (!isAvailable()) return;
+        Method getFollowM = getFollowProcessMethod;
+        Method followM = followMethod;
+        if (getFollowM == null || followM == null) return;
         try {
             ensurePauseProcessRegistered();
             Object baritone = getPrimaryBaritone();
             if (baritone == null) return;
-            Object followProcess = getFollowProcessMethod.invoke(baritone);
+            Object followProcess = getFollowM.invoke(baritone);
             if (followProcess != null) {
-                followMethod.invoke(followProcess, filter);
+                followM.invoke(followProcess, filter);
             }
         } catch (Throwable ignored) {
         }
@@ -135,12 +132,15 @@ public class BaritoneBridge {
     public static void stopFollowing() {
         paused = false;
         if (!isAvailable()) return;
+        Method getFollowM = getFollowProcessMethod;
+        Method cancelM = cancelMethod;
+        if (getFollowM == null || cancelM == null) return;
         try {
             Object baritone = getPrimaryBaritone();
             if (baritone == null) return;
-            Object followProcess = getFollowProcessMethod.invoke(baritone);
+            Object followProcess = getFollowM.invoke(baritone);
             if (followProcess != null) {
-                cancelMethod.invoke(followProcess);
+                cancelM.invoke(followProcess);
             }
         } catch (Throwable ignored) {
         }
@@ -157,31 +157,18 @@ public class BaritoneBridge {
 
     public static boolean isFollowing() {
         if (!isAvailable()) return false;
+        Method getFollowM = getFollowProcessMethod;
+        Method activeM = isActiveMethod;
+        if (getFollowM == null || activeM == null) return false;
         try {
             Object baritone = getPrimaryBaritone();
             if (baritone == null) return false;
-            Object followProcess = getFollowProcessMethod.invoke(baritone);
+            Object followProcess = getFollowM.invoke(baritone);
             if (followProcess != null) {
-                return Boolean.TRUE.equals(isActiveMethod.invoke(followProcess));
+                return Boolean.TRUE.equals(activeM.invoke(followProcess));
             }
         } catch (Throwable ignored) {
         }
         return false;
-    }
-
-    @SuppressWarnings("unchecked")
-    public static List<Entity> getFollowingEntities() {
-        if (!isAvailable()) return Collections.emptyList();
-        try {
-            Object baritone = getPrimaryBaritone();
-            if (baritone == null) return Collections.emptyList();
-            Object followProcess = getFollowProcessMethod.invoke(baritone);
-            if (followProcess != null) {
-                List<Entity> list = (List<Entity>) followingMethod.invoke(followProcess);
-                return list != null ? list : Collections.emptyList();
-            }
-        } catch (Throwable ignored) {
-        }
-        return Collections.emptyList();
     }
 }

@@ -2,6 +2,7 @@ package com.autokill.combat;
 
 import com.autokill.config.AutoKillConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.AgeableMob;
@@ -13,6 +14,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,9 +25,10 @@ import java.util.List;
  */
 public class TargetSelector {
 
-    public static boolean isValidBaseEntity(Minecraft mc, Entity entity) {
-        if (entity == null || mc.player == null || mc.level == null) return false;
-        if (entity == mc.player) return false;
+    public static boolean isValidBaseEntity(Minecraft mc, @Nullable Entity entity) {
+        LocalPlayer player = mc.player;
+        if (entity == null || player == null || mc.level == null) return false;
+        if (entity == player) return false;
         if (!entity.isAlive() || entity.isRemoved()) return false;
         if (!(entity instanceof LivingEntity living)) return false;
         if (living.getHealth() <= 0 || living.isDeadOrDying()) return false;
@@ -52,21 +55,24 @@ public class TargetSelector {
         return true;
     }
 
-    public static boolean isValidFollowEntity(Minecraft mc, Entity entity) {
-        if (!isValidBaseEntity(mc, entity)) return false;
+    public static boolean isValidFollowEntity(Minecraft mc, @Nullable Entity entity) {
+        LocalPlayer player = mc.player;
+        if (player == null || entity == null || !isValidBaseEntity(mc, entity)) return false;
         AutoKillConfig cfg = AutoKillConfig.get();
-        return mc.player.distanceTo(entity) <= cfg.followRange;
+        return player.distanceTo(entity) <= cfg.followRange;
     }
 
-    public static Entity findNearestFollowTarget(Minecraft mc) {
-        if (mc.player == null || mc.level == null) return null;
+    public static @Nullable Entity findNearestFollowTarget(Minecraft mc) {
+        LocalPlayer player = mc.player;
+        ClientLevel level = mc.level;
+        if (player == null || level == null) return null;
         AutoKillConfig cfg = AutoKillConfig.get();
         Entity best = null;
         double bestDistSq = cfg.followRange * cfg.followRange;
 
-        for (Entity entity : mc.level.entitiesForRendering()) {
+        for (Entity entity : level.entitiesForRendering()) {
             if (!isValidBaseEntity(mc, entity)) continue;
-            double distSq = mc.player.distanceToSqr(entity);
+            double distSq = player.distanceToSqr(entity);
             if (distSq <= bestDistSq) {
                 bestDistSq = distSq;
                 best = entity;
@@ -78,20 +84,21 @@ public class TargetSelector {
     public static List<LivingEntity> collectKillAuraTargets(Minecraft mc) {
         List<LivingEntity> results = new ArrayList<>();
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) return results;
+        ClientLevel level = mc.level;
+        if (player == null || level == null) return results;
 
         AutoKillConfig cfg = AutoKillConfig.get();
         double rangeSq = cfg.range * cfg.range;
         double wallsRangeSq = cfg.wallsRange * cfg.wallsRange;
 
-        for (Entity entity : mc.level.entitiesForRendering()) {
+        for (Entity entity : level.entitiesForRendering()) {
             if (!isValidBaseEntity(mc, entity)) continue;
             if (!(entity instanceof LivingEntity living)) continue;
 
             double distSq = distanceSqToHitbox(player, living);
             if (distSq > rangeSq) continue;
 
-            if (!canSee(mc, player, living) && distSq > wallsRangeSq) {
+            if (!canSee(level, player, living) && distSq > wallsRangeSq) {
                 continue;
             }
 
@@ -116,12 +123,11 @@ public class TargetSelector {
         return eye.distanceToSqr(closest);
     }
 
-    public static boolean canSee(Minecraft mc, LocalPlayer player, Entity target) {
-        if (mc.level == null) return false;
+    public static boolean canSee(ClientLevel level, LocalPlayer player, Entity target) {
         Vec3 start = player.getEyePosition();
         Vec3 end = target.getBoundingBox().getCenter();
         ClipContext ctx = new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player);
-        HitResult result = mc.level.clip(ctx);
+        HitResult result = level.clip(ctx);
         return result.getType() == HitResult.Type.MISS;
     }
 

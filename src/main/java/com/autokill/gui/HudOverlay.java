@@ -6,6 +6,7 @@ import com.autokill.i18n.I18n;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -21,7 +22,8 @@ public class HudOverlay {
         if (!cfg.showHud || !cfg.enabled) return;
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui) return;
+        LocalPlayer player = mc.player;
+        if (player == null || mc.options.hideGui) return;
 
         List<String> lines = new ArrayList<>();
         lines.add(I18n.trf("hud.header", AutoKillMod.getPathingController().getActiveEngineName()));
@@ -37,7 +39,7 @@ public class HudOverlay {
         Entity displayTarget = combatTarget != null ? combatTarget : followTarget;
 
         if (displayTarget != null) {
-            double dist = mc.player.distanceTo(displayTarget);
+            double dist = player.distanceTo(displayTarget);
             String hp = displayTarget instanceof LivingEntity le
                     ? I18n.trf("hud.hp", le.getHealth())
                     : "";
@@ -56,15 +58,15 @@ public class HudOverlay {
         int boxW = maxW + 12;
         int boxH = lines.size() * 11 + 8;
 
-        g.fill(x - 1, y - 1, x + boxW + 1, y + boxH + 1, 0xAA7B3FE4);
-        g.fill(x, y, x + boxW, y + boxH, 0xBB14141C);
+        g.fill(x - 1, y - 1, x + boxW + 1, y + boxH + 1, 0xAA64E8C6);
+        g.fill(x, y, x + boxW, y + boxH, 0xCC0D1118);
 
         int ty = y + 4;
         for (int i = 0; i < lines.size(); i++) {
             int color = switch (i) {
-                case 0 -> 0xFF55FF55;
-                case 1 -> 0xFFAA88FF;
-                default -> 0xFFFFFFFF;
+                case 0 -> 0xFF64E8C6;
+                case 1 -> 0xFFB0B8C8;
+                default -> 0xFFF2F5FA;
             };
             g.drawString(mc.font, lines.get(i), x + 6, ty, color, true);
             ty += 11;

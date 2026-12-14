@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ClientConnectionMixin {
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"), cancellable = true)
     private void autokill$onSendPacket(Packet<?> packet, CallbackInfo ci) {
-        if (AutoKillMod.getCriticalsHandler() != null && AutoKillMod.getCriticalsHandler().onSendPacket(packet)) {
+        if (AutoKillMod.getCriticalsHandler().onSendPacket(packet)) {
             ci.cancel();
         }
     }

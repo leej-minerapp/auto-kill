@@ -4,7 +4,9 @@ import com.autokill.combat.TargetSelector;
 import com.autokill.config.AutoKillConfig;
 import com.autokill.i18n.I18n;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.Nullable;
 
 import java.util.function.Predicate;
 
@@ -14,7 +16,7 @@ import java.util.function.Predicate;
 public class PathingController {
     private final SimplePathfinder simplePathfinder = new SimplePathfinder();
     private boolean baritoneActive = false;
-    private Entity currentFollowTarget = null;
+    private @Nullable Entity currentFollowTarget = null;
 
     public boolean isUsingBaritone() {
         AutoKillConfig cfg = AutoKillConfig.get();
@@ -27,20 +29,22 @@ public class PathingController {
         return isUsingBaritone() ? I18n.tr("path.engine.baritone") : I18n.tr("path.engine.builtin");
     }
 
-    public Entity getCurrentFollowTarget() {
+    public @Nullable Entity getCurrentFollowTarget() {
         return currentFollowTarget;
     }
 
     public void tick(Minecraft mc, boolean combatActive) {
         AutoKillConfig cfg = AutoKillConfig.get();
+        LocalPlayer player = mc.player;
 
-        if (!cfg.enabled || !cfg.autoFollow || mc.player == null || mc.level == null) {
+        if (!cfg.enabled || !cfg.autoFollow || player == null || mc.level == null) {
             stop(mc);
             return;
         }
 
         // Find nearest valid target within followRange for HUD display and built-in pathfinder
-        currentFollowTarget = TargetSelector.findNearestFollowTarget(mc);
+        Entity target = TargetSelector.findNearestFollowTarget(mc);
+        currentFollowTarget = target;
 
         boolean shouldPause = cfg.pauseOnCombat && combatActive;
 
@@ -56,26 +60,23 @@ public class PathingController {
             }
 
             if (!baritoneActive || !BaritoneBridge.isFollowing()) {
-                // Live predicate: automatically reflects entity selection changes in the menu!
                 Predicate<Entity> filter = entity -> TargetSelector.isValidFollowEntity(mc, entity);
                 BaritoneBridge.startFollowing(filter);
                 baritoneActive = true;
             }
 
-            // Pause Baritone if within stopDistance or actively in combat
-            boolean closeEnough = currentFollowTarget != null
-                    && mc.player.distanceTo(currentFollowTarget) <= cfg.stopDistance;
+            boolean closeEnough = target != null && player.distanceTo(target) <= cfg.stopDistance;
             BaritoneBridge.setPaused(shouldPause || closeEnough);
         } else {
             if (baritoneActive) {
                 BaritoneBridge.stopFollowing();
                 baritoneActive = false;
             }
-            simplePathfinder.tick(mc, currentFollowTarget, shouldPause);
+            simplePathfinder.tick(mc, target, shouldPause);
         }
     }
 
-    public void stop(Minecraft mc) {
+    public void stop(@Nullable Minecraft mc) {
         if (baritoneActive) {
             BaritoneBridge.stopFollowing();
             baritoneActive = false;
